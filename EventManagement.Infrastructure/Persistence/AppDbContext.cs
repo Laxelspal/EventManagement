@@ -1,0 +1,59 @@
+using System.Reflection;
+using EventManagement.Application.Abstractions;
+using EventManagement.Domain.Common;
+using EventManagement.Domain.Entities;
+using EventManagement.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace EventManagement.Infrastructure.Persistence;
+
+public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>, IUnitOfWork
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<User> DomainUsers => Set<User>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Event> Events => Set<Event>();
+    public DbSet<Registration> Registrations => Set<Registration>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Attendance> Attendances => Set<Attendance>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+        ApplyBaseEntityConventions(builder);
+    }
+
+    private static void ApplyBaseEntityConventions(ModelBuilder builder)
+    {
+        var configureMethod = typeof(AppDbContext).GetMethod(
+            nameof(ConfigureBaseEntity),
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        foreach (var entityType in builder.Model.GetEntityTypes())
+        {
+            if (typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                configureMethod
+                    .MakeGenericMethod(entityType.ClrType)
+                    .Invoke(null, new object[] { builder });
+            }
+        }
+    }
+
+    private static void ConfigureBaseEntity<TEntity>(ModelBuilder builder)
+        where TEntity : BaseEntity
+    {
+        var entity = builder.Entity<TEntity>();
+        entity.Property(e => e.CreatedAt).IsRequired();
+        entity.Property(e => e.IsDeleted).HasDefaultValue(false);
+        entity.HasIndex(e => e.IsDeleted);
+        entity.HasQueryFilter(e => !e.IsDeleted);
+    }
+}

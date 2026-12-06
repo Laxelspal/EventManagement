@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="AGENTS.md" />
+  </Folder>
+  <Project Path="EventManagement.Application/EventManagement.Application.csproj" />
+  <Project Path="EventManagement.Domain/EventManagement.Domain.csproj" />
+  <Project Path="EventManagement.Infrastructure/EventManagement.Infrastructure.csproj" />
+  <Project Path="EventManagement/EventManagement.csproj" />
+</Solution>
