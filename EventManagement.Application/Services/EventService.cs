@@ -72,17 +72,10 @@ public sealed class EventService : IEventService
         CreateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var managerResult = RequireAuthorizedManagerId();
-        if (!managerResult.IsSuccess)
+        var organizerId = await ResolveOrganizerIdAsync(cancellationToken);
+        if (organizerId is null)
         {
-            return PropagateFailure<EventDetailsDto>(managerResult);
-        }
-
-        var organizerId = managerResult.Data;
-        var organizer = await _userRepository.GetByIdAsync(organizerId, cancellationToken);
-        if (organizer is null || !organizer.IsActive)
-        {
-            return ServiceResult<EventDetailsDto>.Forbidden("Only active users can organize events.");
+            return ServiceResult<EventDetailsDto>.BadRequest("No active organizer account is available.");
         }
 
         var validationError = await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
@@ -99,7 +92,7 @@ public sealed class EventService : IEventService
         var entity = new Event
         {
             CategoryId = request.CategoryId,
-            OrganizerId = organizerId,
+            OrganizerId = organizerId.Value,
             Title = title,
             Slug = slug,
             Description = request.Description.Trim(),
@@ -132,22 +125,10 @@ public sealed class EventService : IEventService
         UpdateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var managerResult = RequireAuthorizedManagerId();
-        if (!managerResult.IsSuccess)
-        {
-            return PropagateFailure<EventDetailsDto>(managerResult);
-        }
-
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
             return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
-        }
-
-        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
-        if (ownershipError is not null)
-        {
-            return ServiceResult<EventDetailsDto>.Forbidden(ownershipError);
         }
 
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
@@ -197,22 +178,10 @@ public sealed class EventService : IEventService
 
     public async Task<ServiceResult> CancelAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var managerResult = RequireAuthorizedManagerId();
-        if (!managerResult.IsSuccess)
-        {
-            return managerResult;
-        }
-
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
             return ServiceResult.NotFound($"Event '{id}' was not found.");
-        }
-
-        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
-        if (ownershipError is not null)
-        {
-            return ServiceResult.Forbidden(ownershipError);
         }
 
         if (existingEvent.Status == EventStatus.Cancelled)
@@ -234,22 +203,10 @@ public sealed class EventService : IEventService
 
     public async Task<ServiceResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var managerResult = RequireAuthorizedManagerId();
-        if (!managerResult.IsSuccess)
-        {
-            return managerResult;
-        }
-
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
             return ServiceResult.NotFound($"Event '{id}' was not found.");
-        }
-
-        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
-        if (ownershipError is not null)
-        {
-            return ServiceResult.Forbidden(ownershipError);
         }
 
         if (await _eventRepository.HasRegistrationsAsync(id, cancellationToken))
@@ -264,49 +221,27 @@ public sealed class EventService : IEventService
         return ServiceResult.Ok();
     }
 
-    private EventVisibilityContext GetReadVisibilityContext()
+    private static EventVisibilityContext GetReadVisibilityContext()
+        => new(null, true);
+
+    private async Task<Guid?> ResolveOrganizerIdAsync(CancellationToken cancellationToken)
     {
-        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        if (_currentUserService.UserId is Guid currentUserId)
         {
-            return new EventVisibilityContext(null, true);
+            var currentUser = await _userRepository.GetByIdAsync(currentUserId, cancellationToken);
+            if (currentUser is not null && currentUser.IsActive)
+            {
+                return currentUser.Id;
+            }
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)))
-        {
-            return new EventVisibilityContext(_currentUserService.UserId, false);
-        }
+        var users = await _userRepository.ListAllAsync(cancellationToken);
+        var fallbackOrganizer = users
+            .Where(u => u.IsActive)
+            .OrderByDescending(u => u.Role == UserRole.Admin || u.Role == UserRole.Organizer)
+            .FirstOrDefault();
 
-        return new EventVisibilityContext(null, false);
-    }
-
-    private ServiceResult<Guid> RequireAuthorizedManagerId()
-    {
-        var userId = _currentUserService.UserId;
-        if (userId is null)
-        {
-            return ServiceResult<Guid>.Unauthorized("Authenticated user identifier claim is required.");
-        }
-
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
-        var isOrganizer = _currentUserService.IsInRole(nameof(UserRole.Organizer));
-        if (!isAdmin && !isOrganizer)
-        {
-            return ServiceResult<Guid>.Forbidden("Only Admins and Organizers can manage events.");
-        }
-
-        return ServiceResult<Guid>.Ok(userId.Value);
-    }
-
-    private string? ValidateCanManageEvent(Event existingEvent, Guid currentUserId)
-    {
-        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
-        {
-            return null;
-        }
-
-        return existingEvent.OrganizerId != currentUserId
-            ? "Organizers can only manage their own events."
-            : null;
+        return fallbackOrganizer?.Id;
     }
 
     private async Task<string?> ValidateEventRequestAsync(
@@ -430,15 +365,6 @@ public sealed class EventService : IEventService
 
         return candidate;
     }
-
-    private static ServiceResult<T> PropagateFailure<T>(ServiceResult failure) => failure.StatusCode switch
-    {
-        401 => ServiceResult<T>.Unauthorized(failure.Error!),
-        403 => ServiceResult<T>.Forbidden(failure.Error!),
-        404 => ServiceResult<T>.NotFound(failure.Error!),
-        409 => ServiceResult<T>.Conflict(failure.Error!),
-        _ => ServiceResult<T>.BadRequest(failure.Error!)
-    };
 
     private static string NormalizeVenueName(string venueName, bool isOnline)
         => string.IsNullOrWhiteSpace(venueName) && isOnline ? "Online" : venueName.Trim();

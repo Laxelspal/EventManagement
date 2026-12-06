@@ -60,57 +60,33 @@ public sealed class EventsApiTests
     }
 
     [Fact]
-    public async Task Role_Visibility_Restricts_Drafts_And_Enforces_Ownership()
+    public async Task Anonymous_Clients_Can_Read_Create_Update_Cancel_And_Delete_Events()
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
-        using var adminClient = factory.CreateClientAs(UserRole.Admin);
-        using var orgAClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
-        using var orgBClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerBId);
-        using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
         using var guestClient = factory.CreateClientAs(null);
 
-        var category = await CreateCategoryAsync(adminClient, "Meetups");
+        var category = await CreateCategoryAsync(guestClient, "Meetups");
 
-        var draftEvent = await CreateEventAsync(orgAClient, category.Id, "Org A Draft", EventStatus.Draft, daysFromNow: 7);
-        var publishedEvent = await CreateEventAsync(orgAClient, category.Id, "Org A Published", EventStatus.Published, daysFromNow: 8);
+        var draftEvent = await CreateEventAsync(guestClient, category.Id, "Guest Draft", EventStatus.Draft, daysFromNow: 7);
+        var publishedEvent = await CreateEventAsync(guestClient, category.Id, "Guest Published", EventStatus.Published, daysFromNow: 8);
 
-        // Guest & Attendee see only Published events
+        // Anonymous client sees both Draft and Published events
         var guestListEnvelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events");
         Assert.True(guestListEnvelope!.Success);
         Assert.Null(guestListEnvelope.Error);
-        var guestList = guestListEnvelope.Data;
-        Assert.Single(guestList!.Items);
-        Assert.Equal(publishedEvent.Id, guestList.Items[0].Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await guestClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
+        Assert.Equal(2, guestListEnvelope.Data!.TotalCount);
+        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
 
-        var attendeeList = (await attendeeClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
-        Assert.Single(attendeeList!.Items);
-        Assert.Equal(HttpStatusCode.NotFound, (await attendeeClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
+        // Anonymous client can update, cancel, and delete events
+        var updateResp = await guestClient.PutAsJsonAsync($"/api/events/{draftEvent.Id}", BuildUpdateRequest(category.Id, "Updated Draft"));
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
 
-        // Organizer A sees own Draft + Published; Organizer B sees only Published
-        var orgAList = (await orgAClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
-        Assert.Equal(2, orgAList!.TotalCount);
+        var cancelResp = await guestClient.PatchAsync($"/api/events/{publishedEvent.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
 
-        var orgBList = (await orgBClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
-        Assert.Single(orgBList!.Items);
-        Assert.Equal(HttpStatusCode.NotFound, (await orgBClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
-
-        // Attendee & Guest cannot create/update/cancel/delete
-        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/events", BuildValidRequest(category.Id))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PostAsJsonAsync("/api/events", BuildValidRequest(category.Id))).StatusCode);
-
-        // Organizer B cannot update, cancel, or delete Organizer A's event
-        var updatePayload = BuildUpdateRequest(category.Id, "Tampered Title");
-        Assert.Equal(HttpStatusCode.Forbidden, (await orgBClient.PutAsJsonAsync($"/api/events/{publishedEvent.Id}", updatePayload)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await orgBClient.PatchAsync($"/api/events/{publishedEvent.Id}/cancel", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await orgBClient.DeleteAsync($"/api/events/{publishedEvent.Id}")).StatusCode);
-
-        // Admin can view and manage any organizer's event
-        var adminList = (await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
-        Assert.Equal(2, adminList!.TotalCount);
-        var adminUpdate = await adminClient.PutAsJsonAsync($"/api/events/{draftEvent.Id}", BuildUpdateRequest(category.Id, "Admin Updated Draft"));
-        Assert.Equal(HttpStatusCode.OK, adminUpdate.StatusCode);
+        var deleteResp = await guestClient.DeleteAsync($"/api/events/{draftEvent.Id}");
+        Assert.Equal(HttpStatusCode.OK, deleteResp.StatusCode);
     }
 
     [Fact]

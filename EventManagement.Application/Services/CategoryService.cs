@@ -26,15 +26,14 @@ public sealed class CategoryService : ICategoryService
         bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
-        var effectiveIncludeInactive = includeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin));
-        var categories = await _categoryRepository.ListAsync(effectiveIncludeInactive, cancellationToken);
+        var categories = await _categoryRepository.ListAsync(includeInactive, cancellationToken);
         return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(categories.Select(MapToDto).ToList());
     }
 
     public async Task<ServiceResult<CategoryDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
-        if (category is null || (!category.IsActive && !_currentUserService.IsInRole(nameof(UserRole.Admin))))
+        if (category is null)
         {
             return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
         }

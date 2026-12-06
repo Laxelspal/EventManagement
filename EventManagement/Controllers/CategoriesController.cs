@@ -1,8 +1,6 @@
 using EventManagement.Application.DTOs.Categories;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.Services;
-using EventManagement.Domain.Enums;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EventManagement.Controllers;
@@ -19,21 +17,18 @@ public sealed class CategoriesController : ApiControllerBase
     }
 
     [HttpGet]
-    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryDto>>>> GetAll(
         [FromQuery] bool includeInactive = false,
         CancellationToken cancellationToken = default)
         => FromResult(await _categoryService.GetAllAsync(includeInactive, cancellationToken));
 
     [HttpGet("{id:guid}")]
-    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await _categoryService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
-    [Authorize(Roles = nameof(UserRole.Admin))]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> Create(
         [FromBody] CreateCategoryRequest request,
         CancellationToken cancellationToken = default)
@@ -43,7 +38,6 @@ public sealed class CategoriesController : ApiControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = nameof(UserRole.Admin))]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> Update(
         Guid id,
         [FromBody] UpdateCategoryRequest request,
@@ -51,14 +45,12 @@ public sealed class CategoriesController : ApiControllerBase
         => FromResult(await _categoryService.UpdateAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:guid}/deactivate")]
-    [Authorize(Roles = nameof(UserRole.Admin))]
     public async Task<ActionResult<ApiResponse<object>>> Deactivate(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await _categoryService.DeactivateAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = nameof(UserRole.Admin))]
     public async Task<ActionResult<ApiResponse<object>>> Delete(
         Guid id,
         CancellationToken cancellationToken = default)

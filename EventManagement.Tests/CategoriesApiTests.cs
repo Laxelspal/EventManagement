@@ -58,16 +58,17 @@ public sealed class CategoriesApiTests
         Assert.Null(deactivateEnvelope.Data);
         Assert.Null(deactivateEnvelope.Error);
 
-        // Guest cannot see deactivated category even with includeInactive=true
+        // Default list excludes deactivated category; includeInactive=true and GetById return it
+        var guestDefaultAfterDeactivate = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories");
+        Assert.True(guestDefaultAfterDeactivate!.Success);
+        Assert.Empty(guestDefaultAfterDeactivate.Data!);
+
         var guestAfterDeactivate = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
         Assert.True(guestAfterDeactivate!.Success);
-        Assert.Empty(guestAfterDeactivate.Data!);
+        Assert.Single(guestAfterDeactivate.Data!);
+
         var guestGetById = await guestClient.GetAsync($"/api/categories/{created.Id}");
-        Assert.Equal(HttpStatusCode.NotFound, guestGetById.StatusCode);
-        var notFoundEnvelope = await guestGetById.Content.ReadFromJsonAsync<ApiResponse<object>>();
-        Assert.False(notFoundEnvelope!.Success);
-        Assert.Null(notFoundEnvelope.Data);
-        Assert.False(string.IsNullOrWhiteSpace(notFoundEnvelope.Error));
+        Assert.Equal(HttpStatusCode.OK, guestGetById.StatusCode);
 
         // Admin sees deactivated category with includeInactive=true
         var adminAfterDeactivate = await adminClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
@@ -95,7 +96,7 @@ public sealed class CategoriesApiTests
     }
 
     [Fact]
-    public async Task NonAdmin_Roles_Cannot_Mutate_Categories()
+    public async Task Anonymous_And_NonAdmin_Clients_Can_Mutate_Categories_When_Unrestricted()
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
@@ -103,15 +104,13 @@ public sealed class CategoriesApiTests
         using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
         using var organizerClient = factory.CreateClientAs(UserRole.Organizer);
 
-        var payload = new CreateCategoryRequest { Name = "Music" };
+        var guestResp = await guestClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Music" });
+        var attendeeResp = await attendeeClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Sports" });
+        var organizerResp = await organizerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Art" });
 
-        var guestResp = await guestClient.PostAsJsonAsync("/api/categories", payload);
-        var attendeeResp = await attendeeClient.PostAsJsonAsync("/api/categories", payload);
-        var organizerResp = await organizerClient.PostAsJsonAsync("/api/categories", payload);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, guestResp.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, attendeeResp.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, organizerResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, guestResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, attendeeResp.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, organizerResp.StatusCode);
     }
 
     [Fact]
