@@ -2,12 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using EventManagement.Application.DTOs.Auth;
 using EventManagement.Application.DTOs.Categories;
+using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Users;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure.Identity;
 using EventManagement.Infrastructure.Persistence;
 using EventManagement.Tests.TestInfrastructure;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -33,7 +33,11 @@ public sealed class AuthApiTests
         Assert.DoesNotContain("passwordHash", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(StrongPassword, body);
 
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+        Assert.NotNull(envelope);
+        Assert.True(envelope!.Success);
+        Assert.Null(envelope.Error);
+        var auth = envelope.Data;
         Assert.NotNull(auth);
         Assert.False(string.IsNullOrWhiteSpace(auth!.AccessToken));
         Assert.Equal(UserRole.Attendee, auth.User.Role);
@@ -63,7 +67,9 @@ public sealed class AuthApiTests
         });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+        Assert.True(envelope!.Success);
+        var auth = envelope.Data;
         Assert.Equal(UserRole.Attendee, auth!.User.Role);
         Assert.Equal(nameof(UserRole.Attendee), ReadClaim(auth.AccessToken, "role"));
     }
@@ -117,9 +123,12 @@ public sealed class AuthApiTests
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
-        Assert.NotNull(problem);
-        Assert.Contains(problem!.Errors.Keys, k => string.Equals(k, expectedErrorField, StringComparison.OrdinalIgnoreCase));
+        var errorResponse = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(errorResponse);
+        Assert.False(errorResponse!.Success);
+        Assert.Null(errorResponse.Data);
+        Assert.NotNull(errorResponse.Error);
+        Assert.Contains(expectedErrorField, errorResponse.Error!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -141,6 +150,52 @@ public sealed class AuthApiTests
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_Password_Without_Symbol_Returns_Readable_ApiResponse_Error()
+    {
+        await using var factory = await CreateFactoryAsync();
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterRequest
+        {
+            FullName = "Symbol Missing",
+            Email = "nosymbol@test.local",
+            Password = "NoSymbol123A",
+            ConfirmPassword = "NoSymbol123A"
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var rawBody = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("Exception", rawBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("StackTrace", rawBody, StringComparison.OrdinalIgnoreCase);
+
+        var errorResponse = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(errorResponse);
+        Assert.False(errorResponse!.Success);
+        Assert.Null(errorResponse.Data);
+        Assert.Equal("Passwords must have at least one non alphanumeric character.", errorResponse.Error);
+    }
+
+    [Fact]
+    public async Task Malformed_Json_Returns_400_ApiResponse_Without_Internal_Details()
+    {
+        await using var factory = await CreateFactoryAsync();
+        using var client = factory.CreateClient();
+
+        using var content = new StringContent("{ invalid json", System.Text.Encoding.UTF8, "application/json");
+        var response = await client.PostAsync("/api/auth/login", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var rawBody = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("StackTrace", rawBody, StringComparison.OrdinalIgnoreCase);
+
+        var errorResponse = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(errorResponse);
+        Assert.False(errorResponse!.Success);
+        Assert.Null(errorResponse.Data);
+        Assert.False(string.IsNullOrWhiteSpace(errorResponse.Error));
     }
 
     // ---------------- Login ----------------
@@ -165,7 +220,11 @@ public sealed class AuthApiTests
                 new LoginRequest { Email = $"  {email.ToUpperInvariant()} ", Password = StrongPassword });
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+            var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+            Assert.NotNull(envelope);
+            Assert.True(envelope!.Success);
+            Assert.Null(envelope.Error);
+            var auth = envelope.Data;
             Assert.NotNull(auth);
             Assert.Equal(role, auth!.User.Role);
 
@@ -196,9 +255,13 @@ public sealed class AuthApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
 
-        var unknownProblem = await unknown.Content.ReadFromJsonAsync<ProblemDetails>();
-        var wrongProblem = await wrongPassword.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.Equal(unknownProblem!.Detail, wrongProblem!.Detail);
+        var unknownError = await unknown.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        var wrongError = await wrongPassword.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.False(unknownError!.Success);
+        Assert.Null(unknownError.Data);
+        Assert.False(wrongError!.Success);
+        Assert.Null(wrongError.Data);
+        Assert.Equal(unknownError.Error, wrongError.Error);
     }
 
     [Fact]
@@ -222,8 +285,10 @@ public sealed class AuthApiTests
             new LoginRequest { Email = "attendee@test.local", Password = StrongPassword });
 
         Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
-        var problem = await locked.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.Contains("locked", problem!.Detail, StringComparison.OrdinalIgnoreCase);
+        var lockedError = await locked.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.False(lockedError!.Success);
+        Assert.Null(lockedError.Data);
+        Assert.Contains("locked", lockedError.Error, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -261,10 +326,16 @@ public sealed class AuthApiTests
 
         var attendeeCreate = await attendeeClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Hacking" });
         Assert.Equal(HttpStatusCode.Forbidden, attendeeCreate.StatusCode);
-        var forbidden = await attendeeCreate.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.Equal(403, forbidden!.Status);
+        var forbidden = await attendeeCreate.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(forbidden);
+        Assert.False(forbidden!.Success);
+        Assert.Null(forbidden.Data);
+        Assert.False(string.IsNullOrWhiteSpace(forbidden.Error));
 
-        var me = await attendeeClient.GetFromJsonAsync<UserSummaryDto>("/api/auth/me");
+        var meEnvelope = await attendeeClient.GetFromJsonAsync<ApiResponse<UserSummaryDto>>("/api/auth/me");
+        Assert.True(meEnvelope!.Success);
+        Assert.Null(meEnvelope.Error);
+        var me = meEnvelope.Data;
         Assert.Equal("plain.attendee@test.local", me!.Email);
         Assert.Equal(UserRole.Attendee, me.Role);
     }
@@ -281,8 +352,11 @@ public sealed class AuthApiTests
         using var garbageClient = factory.CreateBearerClient("not-a-jwt");
         var garbage = await garbageClient.GetAsync("/api/auth/me");
         Assert.Equal(HttpStatusCode.Unauthorized, garbage.StatusCode);
-        var problem = await garbage.Content.ReadFromJsonAsync<ProblemDetails>();
-        Assert.Equal(401, problem!.Status);
+        var errorResponse = await garbage.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(errorResponse);
+        Assert.False(errorResponse!.Success);
+        Assert.Null(errorResponse.Data);
+        Assert.False(string.IsNullOrWhiteSpace(errorResponse.Error));
 
         // Flip a character in the signature: signature validation must fail.
         var validToken = (await RegisterAsync(anonymous, "tamper@test.local")).AccessToken;
@@ -330,7 +404,9 @@ public sealed class AuthApiTests
     {
         var response = await client.PostAsJsonAsync("/api/auth/register", NewRegistration(email));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<AuthResponse>())!;
+        var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+        Assert.True(envelope!.Success);
+        return envelope.Data!;
     }
 
     private static async Task<string> LoginAsync(HttpClient client, string email)
@@ -339,7 +415,9 @@ public sealed class AuthApiTests
             "/api/auth/login",
             new LoginRequest { Email = email, Password = StrongPassword });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<AuthResponse>())!.AccessToken;
+        var envelope = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
+        Assert.True(envelope!.Success);
+        return envelope.Data!.AccessToken;
     }
 
     private static string ReadClaim(string token, string claimType)

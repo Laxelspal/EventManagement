@@ -1,7 +1,6 @@
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Categories;
-using EventManagement.Application.Exceptions;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 
@@ -23,38 +22,44 @@ public sealed class CategoryService : ICategoryService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<IReadOnlyList<CategoryDto>> GetAllAsync(
+    public async Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(
         bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
         var effectiveIncludeInactive = includeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin));
         var categories = await _categoryRepository.ListAsync(effectiveIncludeInactive, cancellationToken);
-        return categories.Select(MapToDto).ToList();
+        return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(categories.Select(MapToDto).ToList());
     }
 
-    public async Task<CategoryDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<CategoryDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Category '{id}' was not found.");
-
-        if (!category.IsActive && !_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
+        if (category is null || (!category.IsActive && !_currentUserService.IsInRole(nameof(UserRole.Admin))))
         {
-            throw new NotFoundException($"Category '{id}' was not found.");
+            return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
         }
 
-        return MapToDto(category);
+        return ServiceResult<CategoryDto>.Ok(MapToDto(category));
     }
 
-    public async Task<CategoryDto> CreateAsync(
+    public async Task<ServiceResult<CategoryDto>> CreateAsync(
         CreateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
-        var (name, slug, description) = await ValidateAndNormalizeAsync(
+        var normalized = await ValidateAndNormalizeAsync(
             request.Name,
             request.Description,
             excludeCategoryId: null,
             cancellationToken);
 
+        if (!normalized.IsSuccess)
+        {
+            return normalized.StatusCode == 409
+                ? ServiceResult<CategoryDto>.Conflict(normalized.Error!)
+                : ServiceResult<CategoryDto>.BadRequest(normalized.Error!);
+        }
+
+        var (name, slug, description) = normalized.Data;
         var category = new Category
         {
             Name = name,
@@ -66,23 +71,34 @@ public sealed class CategoryService : ICategoryService
         await _categoryRepository.AddAsync(category, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return MapToDto(category);
+        return ServiceResult<CategoryDto>.Created(MapToDto(category));
     }
 
-    public async Task<CategoryDto> UpdateAsync(
+    public async Task<ServiceResult<CategoryDto>> UpdateAsync(
         Guid id,
         UpdateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
-        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Category '{id}' was not found.");
+        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
+        if (category is null)
+        {
+            return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
+        }
 
-        var (name, slug, description) = await ValidateAndNormalizeAsync(
+        var normalized = await ValidateAndNormalizeAsync(
             request.Name,
             request.Description,
             excludeCategoryId: id,
             cancellationToken);
 
+        if (!normalized.IsSuccess)
+        {
+            return normalized.StatusCode == 409
+                ? ServiceResult<CategoryDto>.Conflict(normalized.Error!)
+                : ServiceResult<CategoryDto>.BadRequest(normalized.Error!);
+        }
+
+        var (name, slug, description) = normalized.Data;
         category.Name = name;
         category.Slug = slug;
         category.Description = description;
@@ -91,39 +107,49 @@ public sealed class CategoryService : ICategoryService
         _categoryRepository.Update(category);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return MapToDto(category);
+        return ServiceResult<CategoryDto>.Ok(MapToDto(category));
     }
 
-    public async Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult> DeactivateAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Category '{id}' was not found.");
+        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
+        if (category is null)
+        {
+            return ServiceResult.NotFound($"Category '{id}' was not found.");
+        }
 
         if (!category.IsActive)
         {
-            return;
+            return ServiceResult.Ok();
         }
 
         category.IsActive = false;
         _categoryRepository.Update(category);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Category '{id}' was not found.");
+        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
+        if (category is null)
+        {
+            return ServiceResult.NotFound($"Category '{id}' was not found.");
+        }
 
         if (await _categoryRepository.HasEventsAsync(id, cancellationToken))
         {
-            throw new ConflictException("Cannot delete a category that has events. Deactivate the category instead.");
+            return ServiceResult.Conflict("Cannot delete a category that has events. Deactivate the category instead.");
         }
 
         _categoryRepository.Remove(category);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
-    private async Task<(string Name, string Slug, string? Description)> ValidateAndNormalizeAsync(
+    private async Task<ServiceResult<(string Name, string Slug, string? Description)>> ValidateAndNormalizeAsync(
         string rawName,
         string? rawDescription,
         Guid? excludeCategoryId,
@@ -132,27 +158,27 @@ public sealed class CategoryService : ICategoryService
         var name = rawName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new BusinessValidationException(nameof(CreateCategoryRequest.Name), "Category name is required.");
+            return ServiceResult<(string, string, string?)>.BadRequest("Category name is required.");
         }
 
         var slug = SlugGenerator.ToSlug(name);
         if (string.IsNullOrWhiteSpace(slug))
         {
-            throw new BusinessValidationException(nameof(CreateCategoryRequest.Name), "Category name must contain alphanumeric characters.");
+            return ServiceResult<(string, string, string?)>.BadRequest("Category name must contain alphanumeric characters.");
         }
 
         if (await _categoryRepository.ExistsByNameAsync(name, excludeCategoryId, cancellationToken))
         {
-            throw new ConflictException($"A category named '{name}' already exists.");
+            return ServiceResult<(string, string, string?)>.Conflict($"A category named '{name}' already exists.");
         }
 
         if (await _categoryRepository.ExistsBySlugAsync(slug, excludeCategoryId, cancellationToken))
         {
-            throw new ConflictException($"A category with slug '{slug}' already exists.");
+            return ServiceResult<(string, string, string?)>.Conflict($"A category with slug '{slug}' already exists.");
         }
 
         var description = string.IsNullOrWhiteSpace(rawDescription) ? null : rawDescription.Trim();
-        return (name, slug, description);
+        return ServiceResult<(string, string, string?)>.Ok((name, slug, description));
     }
 
     private static CategoryDto MapToDto(Category category) => new()

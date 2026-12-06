@@ -8,15 +8,14 @@ public interface IEventRepository : IRepository<Event>
 {
     Task<EventDetailsDto?> GetDetailsByIdAsync(
         Guid id,
-        Guid? viewerOrganizerId,
-        bool includeAllStatuses,
+        EventVisibilityContext visibility,
         CancellationToken cancellationToken = default);
 
-    Task<PagedResult<EventListItemDto>> SearchAsync(
+    Task<PagedResultDto<EventListItemDto>> SearchAsync(
         EventQueryParameters query,
-        Guid? viewerOrganizerId,
-        bool includeAllStatuses,
+        EventVisibilityContext visibility,
         CancellationToken cancellationToken = default);
+
     Task<bool> ExistsBySlugAsync(string slug, Guid? excludeEventId = null, CancellationToken cancellationToken = default);
     Task<bool> HasRegistrationsAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task<int> GetActiveRegistrationCountAsync(Guid eventId, CancellationToken cancellationToken = default);

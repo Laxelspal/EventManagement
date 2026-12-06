@@ -1,7 +1,7 @@
 using EventManagement.Application.Abstractions;
+using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Auth;
 using EventManagement.Application.DTOs.Users;
-using EventManagement.Application.Exceptions;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure.Persistence;
@@ -19,6 +19,7 @@ namespace EventManagement.Infrastructure.Identity;
 public sealed class AuthService : IAuthService
 {
     private const string InvalidCredentialsMessage = "Invalid email or password.";
+    private const string DuplicateEmailMessage = "An account with this email already exists.";
 
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -40,7 +41,7 @@ public sealed class AuthService : IAuthService
         _logger = logger;
     }
 
-    public async Task<AuthResponse> RegisterAsync(
+    public async Task<ServiceResult<AuthResponse>> RegisterAsync(
         RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -48,11 +49,15 @@ public sealed class AuthService : IAuthService
         var email = NormalizeEmail(request.Email);
         var phone = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
 
-        ValidateRegistration(fullName, email, request.Password, request.ConfirmPassword);
+        var validationError = ValidateRegistration(fullName, email, request.Password, request.ConfirmPassword);
+        if (validationError is not null)
+        {
+            return ServiceResult<AuthResponse>.BadRequest(validationError);
+        }
 
         if (await EmailExistsAsync(email, cancellationToken))
         {
-            throw new ConflictException("An account with this email already exists.");
+            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
         }
 
         var domainUser = new User
@@ -82,7 +87,7 @@ public sealed class AuthService : IAuthService
             if (!result.Succeeded)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                throw ToValidationException(result);
+                return MapIdentityFailure(result);
             }
 
             await transaction.CommitAsync(cancellationToken);
@@ -91,21 +96,21 @@ public sealed class AuthService : IAuthService
         {
             // Two concurrent registrations with the same email: the unique index is the final safeguard.
             await transaction.RollbackAsync(cancellationToken);
-            throw new ConflictException("An account with this email already exists.");
+            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
         }
 
         _logger.LogInformation("Registered new attendee account {UserId}", domainUser.Id);
-        return BuildAuthResponse(domainUser);
+        return ServiceResult<AuthResponse>.Created(BuildAuthResponse(domainUser));
     }
 
-    public async Task<AuthResponse> LoginAsync(
+    public async Task<ServiceResult<AuthResponse>> LoginAsync(
         LoginRequest request,
         CancellationToken cancellationToken = default)
     {
         var email = NormalizeEmail(request.Email);
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(request.Password))
         {
-            throw new UnauthorizedException(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
         }
 
         var normalizedEmail = _userManager.NormalizeEmail(email);
@@ -116,24 +121,25 @@ public sealed class AuthService : IAuthService
         if (appUser is null)
         {
             // Same message as a wrong password to prevent account enumeration.
-            throw new UnauthorizedException(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
         }
 
         if (await _userManager.IsLockedOutAsync(appUser))
         {
-            throw new UnauthorizedException("Account is temporarily locked due to failed login attempts. Try again later.");
+            return ServiceResult<AuthResponse>.Unauthorized(
+                "Account is temporarily locked due to failed login attempts. Try again later.");
         }
 
         if (!await _userManager.CheckPasswordAsync(appUser, request.Password))
         {
             await _userManager.AccessFailedAsync(appUser);
-            throw new UnauthorizedException(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
         }
 
         // Checked only after a correct password, so account status is not revealed to strangers.
         if (!appUser.DomainUser.IsActive || appUser.DomainUser.IsDeleted)
         {
-            throw new ForbiddenException("Account is deactivated. Contact an administrator.");
+            return ServiceResult<AuthResponse>.Forbidden("Account is deactivated. Contact an administrator.");
         }
 
         if (await _userManager.GetAccessFailedCountAsync(appUser) > 0)
@@ -141,20 +147,27 @@ public sealed class AuthService : IAuthService
             await _userManager.ResetAccessFailedCountAsync(appUser);
         }
 
-        return BuildAuthResponse(appUser.DomainUser);
+        return ServiceResult<AuthResponse>.Ok(BuildAuthResponse(appUser.DomainUser));
     }
 
-    public async Task<UserSummaryDto> GetCurrentUserAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<UserSummaryDto>> GetCurrentUserAsync(CancellationToken cancellationToken = default)
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Authenticated user identifier claim is required.");
+        var userId = _currentUserService.UserId;
+        if (userId is null)
+        {
+            return ServiceResult<UserSummaryDto>.Unauthorized("Authenticated user identifier claim is required.");
+        }
 
         var user = await _dbContext.DomainUsers
             .AsNoTracking()
-            .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken)
-            ?? throw new NotFoundException("User was not found.");
+            .SingleOrDefaultAsync(u => u.Id == userId.Value, cancellationToken);
 
-        return UserSummaryDto.FromEntity(user);
+        if (user is null)
+        {
+            return ServiceResult<UserSummaryDto>.NotFound("User was not found.");
+        }
+
+        return ServiceResult<UserSummaryDto>.Ok(UserSummaryDto.FromEntity(user));
     }
 
     private AuthResponse BuildAuthResponse(User user)
@@ -179,46 +192,56 @@ public sealed class AuthService : IAuthService
         return await _userManager.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
     }
 
-    private static void ValidateRegistration(string fullName, string email, string? password, string? confirmPassword)
+    private static string? ValidateRegistration(string fullName, string email, string? password, string? confirmPassword)
     {
-        var errors = new Dictionary<string, string[]>();
+        var errors = new List<string>();
 
         if (fullName.Length is < 2 or > 150)
         {
-            errors[nameof(RegisterRequest.FullName)] = ["Full name must be between 2 and 150 characters."];
+            errors.Add("Full name must be between 2 and 150 characters.");
         }
 
         if (string.IsNullOrEmpty(email))
         {
-            errors[nameof(RegisterRequest.Email)] = ["Email is required."];
+            errors.Add("Email is required.");
         }
 
         if (string.IsNullOrEmpty(password))
         {
-            errors[nameof(RegisterRequest.Password)] = ["Password is required."];
+            errors.Add("Password is required.");
         }
         else if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
         {
-            errors[nameof(RegisterRequest.ConfirmPassword)] = ["Password and confirmation password do not match."];
+            errors.Add("Password and confirmation password do not match.");
         }
 
-        if (errors.Count > 0)
-        {
-            throw new BusinessValidationException(errors);
-        }
+        return errors.Count > 0 ? string.Join(" ", errors) : null;
     }
 
-    private static BusinessValidationException ToValidationException(IdentityResult result)
+    private static ServiceResult<AuthResponse> MapIdentityFailure(IdentityResult result)
     {
-        var errors = result.Errors
-            .GroupBy(e => e.Code.StartsWith("Password", StringComparison.Ordinal)
-                ? nameof(RegisterRequest.Password)
-                : e.Code.Contains("Email", StringComparison.Ordinal) || e.Code.Contains("UserName", StringComparison.Ordinal)
-                    ? nameof(RegisterRequest.Email)
-                    : "General")
-            .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray());
+        var isDuplicate = result.Errors.Any(e =>
+            string.Equals(e.Code, "DuplicateEmail", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(e.Code, "DuplicateUserName", StringComparison.OrdinalIgnoreCase));
 
-        return new BusinessValidationException(errors);
+        if (isDuplicate)
+        {
+            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
+        }
+
+        var errorMessage = string.Join(
+            " ",
+            result.Errors
+                .Select(e => e.Description)
+                .Where(d => !string.IsNullOrWhiteSpace(d))
+                .Distinct());
+
+        if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            errorMessage = "User registration failed due to validation errors.";
+        }
+
+        return ServiceResult<AuthResponse>.BadRequest(errorMessage);
     }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException ex)

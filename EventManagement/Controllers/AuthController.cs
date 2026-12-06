@@ -1,5 +1,6 @@
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Auth;
+using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,7 @@ namespace EventManagement.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class AuthController : ControllerBase
+public sealed class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
 
@@ -20,36 +21,28 @@ public sealed class AuthController : ControllerBase
     /// <summary>Self-registration. Always creates an Attendee account and returns an access token.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    [ProducesResponseType<AuthResponse>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<AuthResponse>> Register(
+    public async Task<ActionResult<ApiResponse<AuthResponse>>> Register(
         [FromBody] RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
-        var response = await _authService.RegisterAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(Me), null, response);
+        var result = await _authService.RegisterAsync(request, cancellationToken);
+        return FromCreatedResult(result, nameof(Me), _ => null);
     }
 
     /// <summary>Exchanges email and password for an access token.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
-    [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<AuthResponse>> Login(
+    public async Task<ActionResult<ApiResponse<AuthResponse>>> Login(
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken = default)
     {
-        var response = await _authService.LoginAsync(request, cancellationToken);
-        return Ok(response);
+        var result = await _authService.LoginAsync(request, cancellationToken);
+        return FromResult(result);
     }
 
     /// <summary>Returns the profile of the authenticated user.</summary>
     [HttpGet("me")]
     [Authorize]
-    [ProducesResponseType<UserSummaryDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult<UserSummaryDto>> Me(CancellationToken cancellationToken = default)
-        => Ok(await _authService.GetCurrentUserAsync(cancellationToken));
+    public async Task<ActionResult<ApiResponse<UserSummaryDto>>> Me(CancellationToken cancellationToken = default)
+        => FromResult(await _authService.GetCurrentUserAsync(cancellationToken));
 }

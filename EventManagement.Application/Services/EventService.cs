@@ -2,7 +2,6 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
-using EventManagement.Application.Exceptions;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 
@@ -33,47 +32,64 @@ public sealed class EventService : IEventService
         _timeProvider = timeProvider;
     }
 
-    public async Task<PagedResult<EventListItemDto>> SearchAsync(
+    public async Task<ServiceResult<PagedResultDto<EventListItemDto>>> SearchAsync(
         EventQueryParameters query,
         CancellationToken cancellationToken = default)
     {
         var normalized = new EventQueryParameters
         {
-            Search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim(),
+            Search = query.GetNormalizedSearch(),
             CategoryId = query.CategoryId,
             Location = string.IsNullOrWhiteSpace(query.Location) ? null : query.Location.Trim(),
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
             Status = query.Status,
-            SortBy = string.IsNullOrWhiteSpace(query.SortBy) ? "startAt" : query.SortBy.Trim(),
-            SortDirection = string.IsNullOrWhiteSpace(query.SortDirection) ? "asc" : query.SortDirection.Trim(),
-            PageNumber = Math.Max(1, query.PageNumber),
-            PageSize = Math.Clamp(query.PageSize, 1, 100)
+            SortBy = query.GetNormalizedSortBy("startAt"),
+            IsDescending = query.IsDescending,
+            Skip = query.GetNormalizedSkip(),
+            Take = query.GetNormalizedTake()
         };
 
-        var (viewerOrganizerId, includeAllStatuses) = GetReadVisibilityContext();
-        return await _eventRepository.SearchAsync(normalized, viewerOrganizerId, includeAllStatuses, cancellationToken);
+        var visibility = GetReadVisibilityContext();
+        var pagedResult = await _eventRepository.SearchAsync(normalized, visibility, cancellationToken);
+
+        return ServiceResult<PagedResultDto<EventListItemDto>>.Ok(pagedResult);
     }
 
-    public async Task<EventDetailsDto> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<EventDetailsDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var (viewerOrganizerId, includeAllStatuses) = GetReadVisibilityContext();
-        return await _eventRepository.GetDetailsByIdAsync(id, viewerOrganizerId, includeAllStatuses, cancellationToken)
-            ?? throw new NotFoundException($"Event '{id}' was not found.");
+        var visibility = GetReadVisibilityContext();
+        var details = await _eventRepository.GetDetailsByIdAsync(id, visibility, cancellationToken);
+        if (details is null)
+        {
+            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        return ServiceResult<EventDetailsDto>.Ok(details);
     }
 
-    public async Task<EventDetailsDto> CreateAsync(
+    public async Task<ServiceResult<EventDetailsDto>> CreateAsync(
         CreateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var organizerId = RequireAuthorizedManagerId();
+        var managerResult = RequireAuthorizedManagerId();
+        if (!managerResult.IsSuccess)
+        {
+            return PropagateFailure<EventDetailsDto>(managerResult);
+        }
+
+        var organizerId = managerResult.Data;
         var organizer = await _userRepository.GetByIdAsync(organizerId, cancellationToken);
         if (organizer is null || !organizer.IsActive)
         {
-            throw new ForbiddenException("Only active users can organize events.");
+            return ServiceResult<EventDetailsDto>.Forbidden("Only active users can organize events.");
         }
 
-        await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
+        var validationError = await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
+        if (validationError is not null)
+        {
+            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+        }
 
         var title = request.Title.Trim();
         var slug = await GenerateUniqueSlugAsync(title, excludeEventId: null, cancellationToken);
@@ -105,26 +121,46 @@ public sealed class EventService : IEventService
         await _eventRepository.AddAsync(entity, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return await GetByIdAsync(entity.Id, cancellationToken);
+        var detailsResult = await GetByIdAsync(entity.Id, cancellationToken);
+        return detailsResult.IsSuccess
+            ? ServiceResult<EventDetailsDto>.Created(detailsResult.Data!)
+            : detailsResult;
     }
 
-    public async Task<EventDetailsDto> UpdateAsync(
+    public async Task<ServiceResult<EventDetailsDto>> UpdateAsync(
         Guid id,
         UpdateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var currentUserId = RequireAuthorizedManagerId();
-        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Event '{id}' was not found.");
+        var managerResult = RequireAuthorizedManagerId();
+        if (!managerResult.IsSuccess)
+        {
+            return PropagateFailure<EventDetailsDto>(managerResult);
+        }
 
-        EnsureCanManageEvent(existingEvent, currentUserId);
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
+        if (ownershipError is not null)
+        {
+            return ServiceResult<EventDetailsDto>.Forbidden(ownershipError);
+        }
 
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
         {
-            throw new ConflictException($"Cannot update an event with status '{existingEvent.Status}'.");
+            return ServiceResult<EventDetailsDto>.Conflict(
+                $"Cannot update an event with status '{existingEvent.Status}'.");
         }
 
-        await ValidateEventRequestAsync(request, existingEvent, cancellationToken);
+        var validationError = await ValidateEventRequestAsync(request, existingEvent, cancellationToken);
+        if (validationError is not null)
+        {
+            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+        }
 
         var title = request.Title.Trim();
         if (!string.Equals(existingEvent.Title, title, StringComparison.Ordinal))
@@ -159,156 +195,178 @@ public sealed class EventService : IEventService
         return await GetByIdAsync(id, cancellationToken);
     }
 
-    public async Task CancelAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult> CancelAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var currentUserId = RequireAuthorizedManagerId();
-        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Event '{id}' was not found.");
+        var managerResult = RequireAuthorizedManagerId();
+        if (!managerResult.IsSuccess)
+        {
+            return managerResult;
+        }
 
-        EnsureCanManageEvent(existingEvent, currentUserId);
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult.NotFound($"Event '{id}' was not found.");
+        }
+
+        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
+        if (ownershipError is not null)
+        {
+            return ServiceResult.Forbidden(ownershipError);
+        }
 
         if (existingEvent.Status == EventStatus.Cancelled)
         {
-            throw new ConflictException("Event is already cancelled.");
+            return ServiceResult.Conflict("Event is already cancelled.");
         }
 
         if (existingEvent.Status == EventStatus.Completed)
         {
-            throw new ConflictException("Completed events cannot be cancelled.");
+            return ServiceResult.Conflict("Completed events cannot be cancelled.");
         }
 
         existingEvent.Status = EventStatus.Cancelled;
         _eventRepository.Update(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var currentUserId = RequireAuthorizedManagerId();
-        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken)
-            ?? throw new NotFoundException($"Event '{id}' was not found.");
+        var managerResult = RequireAuthorizedManagerId();
+        if (!managerResult.IsSuccess)
+        {
+            return managerResult;
+        }
 
-        EnsureCanManageEvent(existingEvent, currentUserId);
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult.NotFound($"Event '{id}' was not found.");
+        }
+
+        var ownershipError = ValidateCanManageEvent(existingEvent, managerResult.Data);
+        if (ownershipError is not null)
+        {
+            return ServiceResult.Forbidden(ownershipError);
+        }
 
         if (await _eventRepository.HasRegistrationsAsync(id, cancellationToken))
         {
-            throw new ConflictException("Cannot delete an event that has existing registrations. Cancel the event instead.");
+            return ServiceResult.Conflict(
+                "Cannot delete an event that has existing registrations. Cancel the event instead.");
         }
 
         _eventRepository.Remove(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ServiceResult.Ok();
     }
 
-    private (Guid? ViewerOrganizerId, bool IncludeAllStatuses) GetReadVisibilityContext()
+    private EventVisibilityContext GetReadVisibilityContext()
     {
         if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
         {
-            return (null, true);
+            return new EventVisibilityContext(null, true);
         }
 
         if (_currentUserService.IsInRole(nameof(UserRole.Organizer)))
         {
-            return (_currentUserService.UserId, false);
+            return new EventVisibilityContext(_currentUserService.UserId, false);
         }
 
-        return (null, false);
+        return new EventVisibilityContext(null, false);
     }
 
-    private Guid RequireAuthorizedManagerId()
+    private ServiceResult<Guid> RequireAuthorizedManagerId()
     {
-        var userId = _currentUserService.UserId
-            ?? throw new UnauthorizedException("Authenticated user identifier claim is required.");
+        var userId = _currentUserService.UserId;
+        if (userId is null)
+        {
+            return ServiceResult<Guid>.Unauthorized("Authenticated user identifier claim is required.");
+        }
 
         var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
         var isOrganizer = _currentUserService.IsInRole(nameof(UserRole.Organizer));
         if (!isAdmin && !isOrganizer)
         {
-            throw new ForbiddenException("Only Admins and Organizers can manage events.");
+            return ServiceResult<Guid>.Forbidden("Only Admins and Organizers can manage events.");
         }
 
-        return userId;
+        return ServiceResult<Guid>.Ok(userId.Value);
     }
 
-    private void EnsureCanManageEvent(Event existingEvent, Guid currentUserId)
+    private string? ValidateCanManageEvent(Event existingEvent, Guid currentUserId)
     {
         if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
         {
-            return;
+            return null;
         }
 
-        if (existingEvent.OrganizerId != currentUserId)
-        {
-            throw new ForbiddenException("Organizers can only manage their own events.");
-        }
+        return existingEvent.OrganizerId != currentUserId
+            ? "Organizers can only manage their own events."
+            : null;
     }
 
-    private async Task ValidateEventRequestAsync(
+    private async Task<string?> ValidateEventRequestAsync(
         EventWriteRequest request,
         Event? existingEvent,
         CancellationToken cancellationToken)
     {
-        var errors = new Dictionary<string, List<string>>();
+        var errors = new List<string>();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         if (string.IsNullOrWhiteSpace(request.Title))
         {
-            AddError(errors, nameof(request.Title), "Event title is required.");
+            errors.Add("Event title is required.");
         }
 
         if (string.IsNullOrWhiteSpace(request.Description))
         {
-            AddError(errors, nameof(request.Description), "Event description is required.");
+            errors.Add("Event description is required.");
         }
 
         if (!request.IsOnline && string.IsNullOrWhiteSpace(request.VenueName))
         {
-            AddError(errors, nameof(request.VenueName), "Venue name is required for in-person events.");
+            errors.Add("Venue name is required for in-person events.");
         }
 
         if (request.IsOnline && string.IsNullOrWhiteSpace(request.OnlineUrl))
         {
-            AddError(errors, nameof(request.OnlineUrl), "Online URL is required for online events.");
+            errors.Add("Online URL is required for online events.");
         }
 
         if (request.EndAtUtc <= request.StartAtUtc)
         {
-            AddError(errors, nameof(request.EndAtUtc), "EndAtUtc must be after StartAtUtc.");
+            errors.Add("EndAtUtc must be after StartAtUtc.");
         }
 
         if (existingEvent is null && request.StartAtUtc <= utcNow)
         {
-            AddError(errors, nameof(request.StartAtUtc), "StartAtUtc must be in the future.");
+            errors.Add("StartAtUtc must be in the future.");
         }
 
         if (request.RegistrationStartAtUtc.HasValue != request.RegistrationEndAtUtc.HasValue)
         {
-            AddError(
-                errors,
-                nameof(request.RegistrationStartAtUtc),
-                "Both RegistrationStartAtUtc and RegistrationEndAtUtc must be specified together.");
+            errors.Add("Both RegistrationStartAtUtc and RegistrationEndAtUtc must be specified together.");
         }
         else if (request.RegistrationStartAtUtc.HasValue && request.RegistrationEndAtUtc.HasValue)
         {
             if (request.RegistrationEndAtUtc.Value <= request.RegistrationStartAtUtc.Value)
             {
-                AddError(
-                    errors,
-                    nameof(request.RegistrationEndAtUtc),
-                    "RegistrationEndAtUtc must be after RegistrationStartAtUtc.");
+                errors.Add("RegistrationEndAtUtc must be after RegistrationStartAtUtc.");
             }
 
             if (request.RegistrationEndAtUtc.Value > request.StartAtUtc)
             {
-                AddError(
-                    errors,
-                    nameof(request.RegistrationEndAtUtc),
-                    "RegistrationEndAtUtc cannot be after StartAtUtc.");
+                errors.Add("RegistrationEndAtUtc cannot be after StartAtUtc.");
             }
         }
 
         if (request.Capacity <= 0)
         {
-            AddError(errors, nameof(request.Capacity), "Capacity must be greater than zero.");
+            errors.Add("Capacity must be greater than zero.");
         }
         else if (existingEvent is not null)
         {
@@ -318,44 +376,37 @@ public sealed class EventService : IEventService
 
             if (request.Capacity < activeRegistrations)
             {
-                AddError(
-                    errors,
-                    nameof(request.Capacity),
-                    $"Capacity cannot be reduced below active registration count ({activeRegistrations}).");
+                errors.Add($"Capacity cannot be reduced below active registration count ({activeRegistrations}).");
             }
         }
 
         if (request.TicketPrice < 0)
         {
-            AddError(errors, nameof(request.TicketPrice), "TicketPrice cannot be negative.");
+            errors.Add("TicketPrice cannot be negative.");
         }
 
         var currency = NormalizeCurrency(request.Currency);
         if (currency.Length != 3)
         {
-            AddError(errors, nameof(request.Currency), "Currency must be a 3-letter ISO code.");
+            errors.Add("Currency must be a 3-letter ISO code.");
         }
 
         if (request.Status == EventStatus.Cancelled)
         {
-            AddError(errors, nameof(request.Status), "Use the cancel endpoint to cancel an event.");
+            errors.Add("Use the cancel endpoint to cancel an event.");
         }
         else if (existingEvent is null && request.Status == EventStatus.Completed)
         {
-            AddError(errors, nameof(request.Status), "Cannot create an event directly in Completed status.");
+            errors.Add("Cannot create an event directly in Completed status.");
         }
 
         var category = await _categoryRepository.GetByIdAsync(request.CategoryId, cancellationToken);
         if (category is null || !category.IsActive)
         {
-            AddError(errors, nameof(request.CategoryId), "Selected category does not exist or is inactive.");
+            errors.Add("Selected category does not exist or is inactive.");
         }
 
-        if (errors.Count > 0)
-        {
-            throw new BusinessValidationException(
-                errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray()));
-        }
+        return errors.Count > 0 ? string.Join(" ", errors) : null;
     }
 
     private async Task<string> GenerateUniqueSlugAsync(
@@ -380,6 +431,15 @@ public sealed class EventService : IEventService
         return candidate;
     }
 
+    private static ServiceResult<T> PropagateFailure<T>(ServiceResult failure) => failure.StatusCode switch
+    {
+        401 => ServiceResult<T>.Unauthorized(failure.Error!),
+        403 => ServiceResult<T>.Forbidden(failure.Error!),
+        404 => ServiceResult<T>.NotFound(failure.Error!),
+        409 => ServiceResult<T>.Conflict(failure.Error!),
+        _ => ServiceResult<T>.BadRequest(failure.Error!)
+    };
+
     private static string NormalizeVenueName(string venueName, bool isOnline)
         => string.IsNullOrWhiteSpace(venueName) && isOnline ? "Online" : venueName.Trim();
 
@@ -388,15 +448,4 @@ public sealed class EventService : IEventService
 
     private static string? TrimOrNull(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static void AddError(Dictionary<string, List<string>> errors, string key, string message)
-    {
-        if (!errors.TryGetValue(key, out var list))
-        {
-            list = new List<string>();
-            errors[key] = list;
-        }
-
-        list.Add(message);
-    }
 }

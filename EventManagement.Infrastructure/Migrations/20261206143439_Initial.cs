@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace EventManagement.Infrastructure.Persistence.Migrations
+namespace EventManagement.Infrastructure.Migrations
 {
     /// <inheritdoc />
-    public partial class InitialCreate : Migration
+    public partial class Initial : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -140,6 +140,8 @@ namespace EventManagement.Infrastructure.Persistence.Migrations
                     OnlineUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
                     StartAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                     EndAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    RegistrationStartAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    RegistrationEndAtUtc = table.Column<DateTime>(type: "datetime2", nullable: true),
                     Capacity = table.Column<int>(type: "int", nullable: false),
                     TicketPrice = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
                     Currency = table.Column<string>(type: "nchar(3)", fixedLength: true, maxLength: 3, nullable: false),
@@ -157,6 +159,7 @@ namespace EventManagement.Infrastructure.Persistence.Migrations
                     table.PrimaryKey("PK_Events", x => x.Id);
                     table.CheckConstraint("CK_Events_Capacity", "[Capacity] > 0");
                     table.CheckConstraint("CK_Events_Dates", "[EndAtUtc] > [StartAtUtc]");
+                    table.CheckConstraint("CK_Events_RegistrationWindow", "([RegistrationStartAtUtc] IS NULL AND [RegistrationEndAtUtc] IS NULL) OR ([RegistrationStartAtUtc] IS NOT NULL AND [RegistrationEndAtUtc] IS NOT NULL AND [RegistrationEndAtUtc] > [RegistrationStartAtUtc] AND [RegistrationEndAtUtc] <= [StartAtUtc])");
                     table.CheckConstraint("CK_Events_TicketPrice", "[TicketPrice] >= 0");
                     table.ForeignKey(
                         name: "FK_Events_Categories_CategoryId",

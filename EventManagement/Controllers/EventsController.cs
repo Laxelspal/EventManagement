@@ -9,7 +9,7 @@ namespace EventManagement.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class EventsController : ControllerBase
+public sealed class EventsController : ApiControllerBase
 {
     private const string EventManagersRoles = $"{nameof(UserRole.Admin)},{nameof(UserRole.Organizer)}";
     private readonly IEventService _eventService;
@@ -21,62 +21,47 @@ public sealed class EventsController : ControllerBase
 
     [HttpGet]
     [AllowAnonymous]
-    public async Task<ActionResult<PagedResult<EventListItemDto>>> Search(
+    public async Task<ActionResult<ApiResponse<PagedResultDto<EventListItemDto>>>> Search(
         [FromQuery] EventQueryParameters query,
         CancellationToken cancellationToken = default)
-    {
-        var result = await _eventService.SearchAsync(query, cancellationToken);
-        return Ok(result);
-    }
+        => FromResult(await _eventService.SearchAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<EventDetailsDto>> GetById(
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        var details = await _eventService.GetByIdAsync(id, cancellationToken);
-        return Ok(details);
-    }
+        => FromResult(await _eventService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Roles = EventManagersRoles)]
-    public async Task<ActionResult<EventDetailsDto>> Create(
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Create(
         [FromBody] CreateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var created = await _eventService.CreateAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        var result = await _eventService.CreateAsync(request, cancellationToken);
+        return FromCreatedResult(result, nameof(GetById), created => new { id = created.Id });
     }
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = EventManagersRoles)]
-    public async Task<ActionResult<EventDetailsDto>> Update(
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Update(
         Guid id,
         [FromBody] UpdateEventRequest request,
         CancellationToken cancellationToken = default)
-    {
-        var updated = await _eventService.UpdateAsync(id, request, cancellationToken);
-        return Ok(updated);
-    }
+        => FromResult(await _eventService.UpdateAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:guid}/cancel")]
     [Authorize(Roles = EventManagersRoles)]
-    public async Task<IActionResult> Cancel(
+    public async Task<ActionResult<ApiResponse<object>>> Cancel(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        await _eventService.CancelAsync(id, cancellationToken);
-        return NoContent();
-    }
+        => FromResult(await _eventService.CancelAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = EventManagersRoles)]
-    public async Task<IActionResult> Delete(
+    public async Task<ActionResult<ApiResponse<object>>> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        await _eventService.DeleteAsync(id, cancellationToken);
-        return NoContent();
-    }
+        => FromResult(await _eventService.DeleteAsync(id, cancellationToken));
 }

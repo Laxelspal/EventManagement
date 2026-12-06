@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using EventManagement.Application.DTOs.Categories;
+using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
 using EventManagement.Domain.Enums;
 using EventManagement.Tests.TestInfrastructure;
@@ -24,14 +25,18 @@ public sealed class CategoriesApiTests
             Description = "Tech conferences and meetups"
         });
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var created = await createResponse.Content.ReadFromJsonAsync<CategoryDto>();
+        var createdEnvelope = await createResponse.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        Assert.True(createdEnvelope!.Success);
+        Assert.Null(createdEnvelope.Error);
+        var created = createdEnvelope.Data;
         Assert.NotNull(created);
         Assert.Equal("technology", created!.Slug);
         Assert.True(created.IsActive);
 
         // Guest can read active category
-        var guestList = await guestClient.GetFromJsonAsync<List<CategoryDto>>("/api/categories");
-        Assert.Single(guestList!);
+        var guestListEnvelope = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories");
+        Assert.True(guestListEnvelope!.Success);
+        Assert.Single(guestListEnvelope.Data!);
 
         // Update
         var updateResponse = await adminClient.PutAsJsonAsync($"/api/categories/{created.Id}", new UpdateCategoryRequest
@@ -41,29 +46,45 @@ public sealed class CategoriesApiTests
             IsActive = true
         });
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
-        var updated = await updateResponse.Content.ReadFromJsonAsync<CategoryDto>();
-        Assert.Equal("tech-ai", updated!.Slug);
+        var updatedEnvelope = await updateResponse.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        Assert.True(updatedEnvelope!.Success);
+        Assert.Equal("tech-ai", updatedEnvelope.Data!.Slug);
 
         // Deactivate
         var deactivateResponse = await adminClient.PatchAsync($"/api/categories/{created.Id}/deactivate", content: null);
-        Assert.Equal(HttpStatusCode.NoContent, deactivateResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, deactivateResponse.StatusCode);
+        var deactivateEnvelope = await deactivateResponse.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.True(deactivateEnvelope!.Success);
+        Assert.Null(deactivateEnvelope.Data);
+        Assert.Null(deactivateEnvelope.Error);
 
         // Guest cannot see deactivated category even with includeInactive=true
-        var guestAfterDeactivate = await guestClient.GetFromJsonAsync<List<CategoryDto>>("/api/categories?includeInactive=true");
-        Assert.Empty(guestAfterDeactivate!);
+        var guestAfterDeactivate = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
+        Assert.True(guestAfterDeactivate!.Success);
+        Assert.Empty(guestAfterDeactivate.Data!);
         var guestGetById = await guestClient.GetAsync($"/api/categories/{created.Id}");
         Assert.Equal(HttpStatusCode.NotFound, guestGetById.StatusCode);
+        var notFoundEnvelope = await guestGetById.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.False(notFoundEnvelope!.Success);
+        Assert.Null(notFoundEnvelope.Data);
+        Assert.False(string.IsNullOrWhiteSpace(notFoundEnvelope.Error));
 
         // Admin sees deactivated category with includeInactive=true
-        var adminAfterDeactivate = await adminClient.GetFromJsonAsync<List<CategoryDto>>("/api/categories?includeInactive=true");
-        Assert.Single(adminAfterDeactivate!);
+        var adminAfterDeactivate = await adminClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
+        Assert.True(adminAfterDeactivate!.Success);
+        Assert.Single(adminAfterDeactivate.Data!);
 
         // Soft delete succeeds when no events exist
         var deleteResponse = await adminClient.DeleteAsync($"/api/categories/{created.Id}");
-        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
+        var deleteEnvelope = await deleteResponse.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.True(deleteEnvelope!.Success);
+        Assert.Null(deleteEnvelope.Data);
+        Assert.Null(deleteEnvelope.Error);
 
-        var adminAfterDelete = await adminClient.GetFromJsonAsync<List<CategoryDto>>("/api/categories?includeInactive=true");
-        Assert.Empty(adminAfterDelete!);
+        var adminAfterDelete = await adminClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
+        Assert.True(adminAfterDelete!.Success);
+        Assert.Empty(adminAfterDelete.Data!);
 
         // Recreating with same name succeeds because unique index is filtered on [IsDeleted] = 0
         var recreateResponse = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest
@@ -101,7 +122,7 @@ public sealed class CategoriesApiTests
         using var adminClient = factory.CreateClientAs(UserRole.Admin);
 
         var catResp = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Workshops" });
-        var category = await catResp.Content.ReadFromJsonAsync<CategoryDto>();
+        var category = (await catResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>())!.Data;
 
         var eventResp = await adminClient.PostAsJsonAsync("/api/events", new CreateEventRequest
         {

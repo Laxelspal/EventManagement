@@ -1,4 +1,5 @@
 using EventManagement.Application.DTOs.Categories;
+using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.Services;
 using EventManagement.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -8,7 +9,7 @@ namespace EventManagement.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class CategoriesController : ControllerBase
+public sealed class CategoriesController : ApiControllerBase
 {
     private readonly ICategoryService _categoryService;
 
@@ -19,62 +20,47 @@ public sealed class CategoriesController : ControllerBase
 
     [HttpGet]
     [AllowAnonymous]
-    public async Task<ActionResult<IReadOnlyList<CategoryDto>>> GetAll(
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryDto>>>> GetAll(
         [FromQuery] bool includeInactive = false,
         CancellationToken cancellationToken = default)
-    {
-        var categories = await _categoryService.GetAllAsync(includeInactive, cancellationToken);
-        return Ok(categories);
-    }
+        => FromResult(await _categoryService.GetAllAsync(includeInactive, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<CategoryDto>> GetById(
+    public async Task<ActionResult<ApiResponse<CategoryDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        var category = await _categoryService.GetByIdAsync(id, cancellationToken);
-        return Ok(category);
-    }
+        => FromResult(await _categoryService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<ActionResult<CategoryDto>> Create(
+    public async Task<ActionResult<ApiResponse<CategoryDto>>> Create(
         [FromBody] CreateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
-        var created = await _categoryService.CreateAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        var result = await _categoryService.CreateAsync(request, cancellationToken);
+        return FromCreatedResult(result, nameof(GetById), created => new { id = created.Id });
     }
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<ActionResult<CategoryDto>> Update(
+    public async Task<ActionResult<ApiResponse<CategoryDto>>> Update(
         Guid id,
         [FromBody] UpdateCategoryRequest request,
         CancellationToken cancellationToken = default)
-    {
-        var updated = await _categoryService.UpdateAsync(id, request, cancellationToken);
-        return Ok(updated);
-    }
+        => FromResult(await _categoryService.UpdateAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:guid}/deactivate")]
     [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<IActionResult> Deactivate(
+    public async Task<ActionResult<ApiResponse<object>>> Deactivate(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        await _categoryService.DeactivateAsync(id, cancellationToken);
-        return NoContent();
-    }
+        => FromResult(await _categoryService.DeactivateAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = nameof(UserRole.Admin))]
-    public async Task<IActionResult> Delete(
+    public async Task<ActionResult<ApiResponse<object>>> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
-    {
-        await _categoryService.DeleteAsync(id, cancellationToken);
-        return NoContent();
-    }
+        => FromResult(await _categoryService.DeleteAsync(id, cancellationToken));
 }

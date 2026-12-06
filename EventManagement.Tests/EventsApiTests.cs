@@ -47,7 +47,10 @@ public sealed class EventsApiTests
             new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"));
 
         Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
-        var details = await createResp.Content.ReadFromJsonAsync<EventDetailsDto>();
+        var createEnvelope = await createResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>();
+        Assert.True(createEnvelope!.Success);
+        Assert.Null(createEnvelope.Error);
+        var details = createEnvelope.Data;
         Assert.NotNull(details);
         Assert.Equal(category.Id, details!.Category.Id);
         Assert.Equal("Conferences", details.Category.Name);
@@ -73,20 +76,23 @@ public sealed class EventsApiTests
         var publishedEvent = await CreateEventAsync(orgAClient, category.Id, "Org A Published", EventStatus.Published, daysFromNow: 8);
 
         // Guest & Attendee see only Published events
-        var guestList = await guestClient.GetFromJsonAsync<PagedResult<EventListItemDto>>("/api/events");
+        var guestListEnvelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events");
+        Assert.True(guestListEnvelope!.Success);
+        Assert.Null(guestListEnvelope.Error);
+        var guestList = guestListEnvelope.Data;
         Assert.Single(guestList!.Items);
         Assert.Equal(publishedEvent.Id, guestList.Items[0].Id);
         Assert.Equal(HttpStatusCode.NotFound, (await guestClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
 
-        var attendeeList = await attendeeClient.GetFromJsonAsync<PagedResult<EventListItemDto>>("/api/events");
+        var attendeeList = (await attendeeClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
         Assert.Single(attendeeList!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await attendeeClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
 
         // Organizer A sees own Draft + Published; Organizer B sees only Published
-        var orgAList = await orgAClient.GetFromJsonAsync<PagedResult<EventListItemDto>>("/api/events");
+        var orgAList = (await orgAClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
         Assert.Equal(2, orgAList!.TotalCount);
 
-        var orgBList = await orgBClient.GetFromJsonAsync<PagedResult<EventListItemDto>>("/api/events");
+        var orgBList = (await orgBClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
         Assert.Single(orgBList!.Items);
         Assert.Equal(HttpStatusCode.NotFound, (await orgBClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
 
@@ -101,7 +107,7 @@ public sealed class EventsApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await orgBClient.DeleteAsync($"/api/events/{publishedEvent.Id}")).StatusCode);
 
         // Admin can view and manage any organizer's event
-        var adminList = await adminClient.GetFromJsonAsync<PagedResult<EventListItemDto>>("/api/events");
+        var adminList = (await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data;
         Assert.Equal(2, adminList!.TotalCount);
         var adminUpdate = await adminClient.PutAsJsonAsync($"/api/events/{draftEvent.Id}", BuildUpdateRequest(category.Id, "Admin Updated Draft"));
         Assert.Equal(HttpStatusCode.OK, adminUpdate.StatusCode);
@@ -170,13 +176,22 @@ public sealed class EventsApiTests
 
         // Cancel succeeds instead
         var cancelResp = await organizerClient.PatchAsync($"/api/events/{eventWithReg.Id}/cancel", null);
-        Assert.Equal(HttpStatusCode.NoContent, cancelResp.StatusCode);
-        var cancelledDetails = await organizerClient.GetFromJsonAsync<EventDetailsDto>($"/api/events/{eventWithReg.Id}");
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+        var cancelEnvelope = await cancelResp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.True(cancelEnvelope!.Success);
+        Assert.Null(cancelEnvelope.Data);
+        Assert.Null(cancelEnvelope.Error);
+
+        var cancelledDetails = (await organizerClient.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{eventWithReg.Id}"))!.Data;
         Assert.Equal(EventStatus.Cancelled, cancelledDetails!.Status);
 
         // Soft delete succeeds when no registrations exist
         var deleteResp = await organizerClient.DeleteAsync($"/api/events/{eventWithoutReg.Id}");
-        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, deleteResp.StatusCode);
+        var deleteEnvelope = await deleteResp.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.True(deleteEnvelope!.Success);
+        Assert.Null(deleteEnvelope.Data);
+        Assert.Null(deleteEnvelope.Error);
         Assert.Equal(HttpStatusCode.NotFound, (await organizerClient.GetAsync($"/api/events/{eventWithoutReg.Id}")).StatusCode);
     }
 
@@ -199,31 +214,56 @@ public sealed class EventsApiTests
         // Search + category + location + date filter + price desc sort + pagination
         var from = Uri.EscapeDataString(DateTime.UtcNow.AddDays(6).ToString("O"));
         var to = Uri.EscapeDataString(DateTime.UtcNow.AddDays(18).ToString("O"));
-        var url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&sortDirection=desc&pageNumber=1&pageSize=1";
+        var url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&isDescending=true&skip=0&take=1";
 
-        var page1 = await guestClient.GetFromJsonAsync<PagedResult<EventListItemDto>>(url);
+        var page1Envelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>(url);
+        Assert.NotNull(page1Envelope);
+        Assert.True(page1Envelope!.Success);
+        Assert.Null(page1Envelope.Error);
+        var page1 = page1Envelope.Data;
         Assert.NotNull(page1);
         Assert.Equal(2, page1!.TotalCount);
-        Assert.Equal(2, page1.TotalPages);
-        Assert.True(page1.HasNextPage);
-        Assert.False(page1.HasPreviousPage);
         Assert.Single(page1.Items);
         Assert.Equal("Cloud Summit B", page1.Items[0].Title);
         Assert.Equal(150m, page1.Items[0].TicketPrice);
 
-        var page2Url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&sortDirection=desc&pageNumber=2&pageSize=1";
-        var page2 = await guestClient.GetFromJsonAsync<PagedResult<EventListItemDto>>(page2Url);
-        Assert.Single(page2!.Items);
+        var page2Url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&isDescending=true&skip=1&take=1";
+        var page2Envelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>(page2Url);
+        Assert.True(page2Envelope!.Success);
+        Assert.Null(page2Envelope.Error);
+        var page2 = page2Envelope.Data;
+        Assert.Equal(2, page2!.TotalCount);
+        Assert.Single(page2.Items);
         Assert.Equal("Cloud Summit C", page2.Items[0].Title);
-        Assert.True(page2.HasPreviousPage);
-        Assert.False(page2.HasNextPage);
+    }
+
+    [Theory]
+    [InlineData("/api/events?skip=-1")]
+    [InlineData("/api/events?take=0")]
+    [InlineData("/api/events?take=101")]
+    public async Task Search_Invalid_Pagination_Parameters_Return_400_ApiResponse(string url)
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var guestClient = factory.CreateClientAs(null);
+
+        var response = await guestClient.GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errorEnvelope = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(errorEnvelope);
+        Assert.False(errorEnvelope!.Success);
+        Assert.Null(errorEnvelope.Data);
+        Assert.False(string.IsNullOrWhiteSpace(errorEnvelope.Error));
     }
 
     private static async Task<CategoryDto> CreateCategoryAsync(HttpClient client, string name)
     {
         var resp = await client.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = name });
         resp.EnsureSuccessStatusCode();
-        return (await resp.Content.ReadFromJsonAsync<CategoryDto>())!;
+        var envelope = await resp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>();
+        Assert.True(envelope!.Success);
+        return envelope.Data!;
     }
 
     private static async Task<EventDetailsDto> CreateEventAsync(
@@ -247,7 +287,9 @@ public sealed class EventsApiTests
 
         var resp = await client.PostAsJsonAsync("/api/events", request);
         resp.EnsureSuccessStatusCode();
-        return (await resp.Content.ReadFromJsonAsync<EventDetailsDto>())!;
+        var envelope = await resp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>();
+        Assert.True(envelope!.Success);
+        return envelope.Data!;
     }
 
     private static CreateEventRequest BuildValidRequest(Guid categoryId)

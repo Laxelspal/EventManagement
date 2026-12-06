@@ -1,6 +1,7 @@
 using System.Text;
 using EventManagement.Application;
 using EventManagement.Application.Abstractions;
+using EventManagement.Application.DTOs.Common;
 using EventManagement.Infrastructure;
 using EventManagement.Infrastructure.Persistence;
 using EventManagement.Infrastructure.Persistence.Seed;
@@ -22,9 +23,6 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-
-builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 // ---------- JWT authentication ----------
 // Settings are validated at startup (fail fast on a missing/short key) and applied lazily,
@@ -86,22 +84,44 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             OnChallenge = async context =>
             {
                 context.HandleResponse();
-                await WriteProblemAsync(
+                await WriteErrorResponseAsync(
                     context.HttpContext,
                     StatusCodes.Status401Unauthorized,
-                    "Unauthorized",
                     "Authentication is required. Provide a valid, unexpired Bearer token.");
             },
-            OnForbidden = context => WriteProblemAsync(
+            OnForbidden = context => WriteErrorResponseAsync(
                 context.HttpContext,
                 StatusCodes.Status403Forbidden,
-                "Forbidden",
                 "You do not have permission to perform this action.")
         };
     });
 
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
+builder.Services.Configure<ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var errors = context.ModelState
+            .Where(kvp => kvp.Value?.Errors.Count > 0)
+            .Select(kvp =>
+            {
+                var messages = kvp.Value!.Errors
+                    .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid value." : e.ErrorMessage);
+                return string.IsNullOrWhiteSpace(kvp.Key)
+                    ? string.Join(" ", messages)
+                    : $"{kvp.Key}: {string.Join(" ", messages)}";
+            });
+
+        var errorMessage = string.Join("; ", errors);
+        if (string.IsNullOrWhiteSpace(errorMessage))
+        {
+            errorMessage = "One or more validation errors occurred.";
+        }
+
+        return new BadRequestObjectResult(ApiResponse<object>.Fail(errorMessage));
+    };
+});
 
 // ---------- OpenAPI with Bearer security ----------
 builder.Services.AddOpenApi(options =>
@@ -130,7 +150,7 @@ builder.Services.AddOpenApi(options =>
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -153,7 +173,7 @@ app.MapControllers();
 
 app.Run();
 
-static Task WriteProblemAsync(HttpContext httpContext, int statusCode, string title, string detail)
+static Task WriteErrorResponseAsync(HttpContext httpContext, int statusCode, string error)
 {
     if (httpContext.Response.HasStarted)
     {
@@ -161,16 +181,7 @@ static Task WriteProblemAsync(HttpContext httpContext, int statusCode, string ti
     }
 
     httpContext.Response.StatusCode = statusCode;
-    return httpContext.Response.WriteAsJsonAsync(
-        new ProblemDetails
-        {
-            Status = statusCode,
-            Title = title,
-            Detail = detail,
-            Instance = httpContext.Request.Path
-        },
-        options: null,
-        contentType: "application/problem+json");
+    return httpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(error));
 }
 
 static async Task SeedDevelopmentDataAsync(WebApplication app)

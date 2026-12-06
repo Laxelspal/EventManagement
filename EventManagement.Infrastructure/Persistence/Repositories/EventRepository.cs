@@ -3,23 +3,48 @@ using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
+using EventManagement.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class EventRepository : EfRepository<Event>, IEventRepository
 {
+    private static readonly IReadOnlyDictionary<string, Func<IQueryable<Event>, bool, IOrderedQueryable<Event>>> SortMap =
+        new Dictionary<string, Func<IQueryable<Event>, bool, IOrderedQueryable<Event>>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["title"] = (q, desc) => desc
+                ? q.OrderByDescending(e => e.Title).ThenByDescending(e => e.StartAtUtc)
+                : q.OrderBy(e => e.Title).ThenBy(e => e.StartAtUtc),
+            ["price"] = (q, desc) => desc
+                ? q.OrderByDescending(e => (double)e.TicketPrice).ThenByDescending(e => e.StartAtUtc)
+                : q.OrderBy(e => (double)e.TicketPrice).ThenBy(e => e.StartAtUtc),
+            ["ticketprice"] = (q, desc) => desc
+                ? q.OrderByDescending(e => (double)e.TicketPrice).ThenByDescending(e => e.StartAtUtc)
+                : q.OrderBy(e => (double)e.TicketPrice).ThenBy(e => e.StartAtUtc),
+            ["createdat"] = (q, desc) => desc
+                ? q.OrderByDescending(e => e.CreatedAt)
+                : q.OrderBy(e => e.CreatedAt),
+            ["capacity"] = (q, desc) => desc
+                ? q.OrderByDescending(e => e.Capacity).ThenByDescending(e => e.StartAtUtc)
+                : q.OrderBy(e => e.Capacity).ThenBy(e => e.StartAtUtc)
+        };
+
+    private static readonly Func<IQueryable<Event>, bool, IOrderedQueryable<Event>> DefaultSort =
+        (q, desc) => desc
+            ? q.OrderByDescending(e => e.StartAtUtc)
+            : q.OrderBy(e => e.StartAtUtc);
+
     public EventRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
 
     public Task<EventDetailsDto?> GetDetailsByIdAsync(
         Guid id,
-        Guid? viewerOrganizerId,
-        bool includeAllStatuses,
+        EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
-        var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), viewerOrganizerId, includeAllStatuses);
+        var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility);
 
         return eventsQuery
             .Where(e => e.Id == id)
@@ -61,33 +86,25 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<EventListItemDto>> SearchAsync(
+    public Task<PagedResultDto<EventListItemDto>> SearchAsync(
         EventQueryParameters query,
-        Guid? viewerOrganizerId,
-        bool includeAllStatuses,
+        EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
-        var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), viewerOrganizerId, includeAllStatuses);
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var pattern = $"%{EscapeLikePattern(query.Search)}%";
-            eventsQuery = eventsQuery.Where(e => EF.Functions.Like(e.Title, pattern));
-        }
+        var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility)
+            .ApplySearch(query.Search, pattern => e => EF.Functions.Like(e.Title, pattern));
 
         if (query.CategoryId.HasValue)
         {
             eventsQuery = eventsQuery.Where(e => e.CategoryId == query.CategoryId.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Location))
-        {
-            var locationPattern = $"%{EscapeLikePattern(query.Location)}%";
-            eventsQuery = eventsQuery.Where(e =>
+        eventsQuery = eventsQuery.ApplySearch(
+            query.Location,
+            locationPattern => e =>
                 EF.Functions.Like(e.VenueName, locationPattern) ||
                 (e.City != null && EF.Functions.Like(e.City, locationPattern)) ||
                 (e.Address != null && EF.Functions.Like(e.Address, locationPattern)));
-        }
 
         if (query.FromDateUtc.HasValue)
         {
@@ -104,14 +121,15 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
             eventsQuery = eventsQuery.Where(e => e.Status == query.Status.Value);
         }
 
-        var totalCount = await eventsQuery.CountAsync(cancellationToken);
+        var orderedQuery = eventsQuery.ApplySorting(
+            query.SortBy,
+            query.IsDescending,
+            SortMap,
+            DefaultSort);
 
-        eventsQuery = ApplySorting(eventsQuery, query.SortBy, query.SortDirection);
-
-        var items = await eventsQuery
-            .Skip((query.PageNumber - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .Select(e => new EventListItemDto
+        return orderedQuery.ToPagedResultAsync(
+            query,
+            e => new EventListItemDto
             {
                 Id = e.Id,
                 Title = e.Title,
@@ -132,16 +150,8 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
                 OrganizerId = e.OrganizerId,
                 OrganizerName = e.Organizer.FullName,
                 CreatedAt = e.CreatedAt
-            })
-            .ToListAsync(cancellationToken);
-
-        return new PagedResult<EventListItemDto>
-        {
-            Items = items,
-            PageNumber = query.PageNumber,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
+            },
+            cancellationToken);
     }
 
     public Task<bool> ExistsBySlugAsync(
@@ -164,44 +174,18 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
 
     private static IQueryable<Event> ApplyVisibilityFilter(
         IQueryable<Event> query,
-        Guid? viewerOrganizerId,
-        bool includeAllStatuses)
+        EventVisibilityContext visibility)
     {
-        if (includeAllStatuses)
+        if (visibility.IncludeAllStatuses)
         {
             return query;
         }
 
-        if (viewerOrganizerId.HasValue)
+        if (visibility.ViewerOrganizerId.HasValue)
         {
-            return query.Where(e => e.Status == EventStatus.Published || e.OrganizerId == viewerOrganizerId.Value);
+            return query.Where(e => e.Status == EventStatus.Published || e.OrganizerId == visibility.ViewerOrganizerId.Value);
         }
 
         return query.Where(e => e.Status == EventStatus.Published);
     }
-
-    private static IQueryable<Event> ApplySorting(
-        IQueryable<Event> query,
-        string? sortBy,
-        string? sortDirection)
-    {
-        var isDescending = string.Equals(sortDirection, "desc", StringComparison.OrdinalIgnoreCase);
-
-        return (sortBy?.ToLowerInvariant(), isDescending) switch
-        {
-            ("title", false) => query.OrderBy(e => e.Title).ThenBy(e => e.StartAtUtc),
-            ("title", true) => query.OrderByDescending(e => e.Title).ThenByDescending(e => e.StartAtUtc),
-            ("price", false) or ("ticketprice", false) => query.OrderBy(e => (double)e.TicketPrice).ThenBy(e => e.StartAtUtc),
-            ("price", true) or ("ticketprice", true) => query.OrderByDescending(e => (double)e.TicketPrice).ThenByDescending(e => e.StartAtUtc),
-            ("createdat", false) => query.OrderBy(e => e.CreatedAt),
-            ("createdat", true) => query.OrderByDescending(e => e.CreatedAt),
-            ("capacity", false) => query.OrderBy(e => e.Capacity).ThenBy(e => e.StartAtUtc),
-            ("capacity", true) => query.OrderByDescending(e => e.Capacity).ThenByDescending(e => e.StartAtUtc),
-            (_, true) => query.OrderByDescending(e => e.StartAtUtc),
-            _ => query.OrderBy(e => e.StartAtUtc)
-        };
-    }
-
-    private static string EscapeLikePattern(string input)
-        => input.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");
 }
