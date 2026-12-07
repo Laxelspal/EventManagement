@@ -26,7 +26,8 @@ public sealed class CategoryService : ICategoryService
         bool includeInactive = false,
         CancellationToken cancellationToken = default)
     {
-        var categories = await _categoryRepository.ListAsync(includeInactive, cancellationToken);
+        var effectiveIncludeInactive = includeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var categories = await _categoryRepository.ListAsync(effectiveIncludeInactive, cancellationToken);
         return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(categories.Select(MapToDto).ToList());
     }
 

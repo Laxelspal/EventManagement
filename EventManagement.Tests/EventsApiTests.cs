@@ -60,33 +60,141 @@ public sealed class EventsApiTests
     }
 
     [Fact]
-    public async Task Anonymous_Clients_Can_Read_Create_Update_Cancel_And_Delete_Events()
+    public async Task Write_Endpoints_Enforce_Role_Authorization()
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var organizerClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
         using var guestClient = factory.CreateClientAs(null);
 
-        var category = await CreateCategoryAsync(guestClient, "Meetups");
+        var category = await CreateCategoryAsync(adminClient, "Meetups");
+        var seededEvent = await CreateEventAsync(organizerClient, category.Id, "Seeded Event", EventStatus.Draft, daysFromNow: 7);
 
-        var draftEvent = await CreateEventAsync(guestClient, category.Id, "Guest Draft", EventStatus.Draft, daysFromNow: 7);
-        var publishedEvent = await CreateEventAsync(guestClient, category.Id, "Guest Published", EventStatus.Published, daysFromNow: 8);
+        // Anonymous -> 401 Unauthorized on all write endpoints
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/events", BuildValidRequest(category.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PutAsJsonAsync($"/api/events/{seededEvent.Id}", BuildUpdateRequest(category.Id, "Nope"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PatchAsJsonAsync($"/api/events/{seededEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PatchAsync($"/api/events/{seededEvent.Id}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.DeleteAsync($"/api/events/{seededEvent.Id}")).StatusCode);
 
-        // Anonymous client sees both Draft and Published events
-        var guestListEnvelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events");
-        Assert.True(guestListEnvelope!.Success);
-        Assert.Null(guestListEnvelope.Error);
-        Assert.Equal(2, guestListEnvelope.Data!.TotalCount);
-        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync($"/api/events/{draftEvent.Id}")).StatusCode);
+        // Attendee -> 403 Forbidden on all write endpoints
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PostAsJsonAsync("/api/events", BuildValidRequest(category.Id))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PutAsJsonAsync($"/api/events/{seededEvent.Id}", BuildUpdateRequest(category.Id, "Nope"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PatchAsJsonAsync($"/api/events/{seededEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PatchAsync($"/api/events/{seededEvent.Id}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.DeleteAsync($"/api/events/{seededEvent.Id}")).StatusCode);
+    }
 
-        // Anonymous client can update, cancel, and delete events
-        var updateResp = await guestClient.PutAsJsonAsync($"/api/events/{draftEvent.Id}", BuildUpdateRequest(category.Id, "Updated Draft"));
-        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+    [Fact]
+    public async Task Read_Visibility_Restricts_Events_By_Role_And_Ownership()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var organizerAClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var organizerBClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerBId);
+        using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
+        using var guestClient = factory.CreateClientAs(null);
 
-        var cancelResp = await guestClient.PatchAsync($"/api/events/{publishedEvent.Id}/cancel", null);
-        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+        var category = await CreateCategoryAsync(adminClient, "Visibility");
 
-        var deleteResp = await guestClient.DeleteAsync($"/api/events/{draftEvent.Id}");
-        Assert.Equal(HttpStatusCode.OK, deleteResp.StatusCode);
+        var orgADraft = await CreateEventAsync(organizerAClient, category.Id, "OrgA Draft", EventStatus.Draft, daysFromNow: 5);
+        var orgAPublished = await CreateEventAsync(organizerAClient, category.Id, "OrgA Published", EventStatus.Published, daysFromNow: 6);
+        var orgBDraft = await CreateEventAsync(organizerBClient, category.Id, "OrgB Draft", EventStatus.Draft, daysFromNow: 7);
+        var orgBPublished = await CreateEventAsync(organizerBClient, category.Id, "OrgB Published", EventStatus.Published, daysFromNow: 8);
+
+        // Guest & Attendee see only Published events
+        foreach (var client in new[] { guestClient, attendeeClient })
+        {
+            var list = (await client.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data!;
+            Assert.Equal(2, list.TotalCount);
+            Assert.All(list.Items, item => Assert.Equal(EventStatus.Published, item.Status));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/events/{orgADraft.Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/events/{orgAPublished.Id}")).StatusCode);
+        }
+
+        // Organizer A sees all Published events + own Draft, but NOT Organizer B's Draft
+        var orgAList = (await organizerAClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data!;
+        Assert.Equal(3, orgAList.TotalCount);
+        Assert.Contains(orgAList.Items, e => e.Id == orgADraft.Id);
+        Assert.Contains(orgAList.Items, e => e.Id == orgAPublished.Id);
+        Assert.Contains(orgAList.Items, e => e.Id == orgBPublished.Id);
+        Assert.DoesNotContain(orgAList.Items, e => e.Id == orgBDraft.Id);
+        Assert.Equal(HttpStatusCode.OK, (await organizerAClient.GetAsync($"/api/events/{orgADraft.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await organizerAClient.GetAsync($"/api/events/{orgBDraft.Id}")).StatusCode);
+
+        // Admin sees all 4 events
+        var adminList = (await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>("/api/events"))!.Data!;
+        Assert.Equal(4, adminList.TotalCount);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync($"/api/events/{orgBDraft.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Ownership_Enforced_For_Organizers_While_Admin_Can_Manage_Any_Event()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var organizerAClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var organizerBClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerBId);
+
+        var category = await CreateCategoryAsync(adminClient, "Ownership");
+        var orgAEvent = await CreateEventAsync(organizerAClient, category.Id, "OrgA Owned", EventStatus.Draft, daysFromNow: 9);
+
+        // Organizer B cannot update, change status, cancel, or delete Organizer A's event
+        Assert.Equal(HttpStatusCode.Forbidden, (await organizerBClient.PutAsJsonAsync($"/api/events/{orgAEvent.Id}", BuildUpdateRequest(category.Id, "Hijack"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await organizerBClient.PatchAsJsonAsync($"/api/events/{orgAEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await organizerBClient.PatchAsync($"/api/events/{orgAEvent.Id}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await organizerBClient.DeleteAsync($"/api/events/{orgAEvent.Id}")).StatusCode);
+
+        // Admin can update, change status, cancel, and delete Organizer A's event
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PutAsJsonAsync($"/api/events/{orgAEvent.Id}", BuildUpdateRequest(category.Id, "Admin Updated"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsJsonAsync($"/api/events/{orgAEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.PatchAsync($"/api/events/{orgAEvent.Id}/cancel", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.DeleteAsync($"/api/events/{orgAEvent.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_Endpoint_Enforces_Valid_Transitions()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var organizerClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+
+        var category = await CreateCategoryAsync(adminClient, "Lifecycle");
+        var draftEvent = await CreateEventAsync(organizerClient, category.Id, "Lifecycle Event", EventStatus.Draft, daysFromNow: 10);
+
+        // Invalid enum value -> 400 BadRequest
+        var invalidResp = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = (EventStatus)999 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+
+        // Draft -> Completed is invalid -> 400 BadRequest
+        var draftToCompleted = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Completed });
+        Assert.Equal(HttpStatusCode.BadRequest, draftToCompleted.StatusCode);
+
+        // Draft -> Published -> 200 OK
+        var publishResp = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published });
+        Assert.Equal(HttpStatusCode.OK, publishResp.StatusCode);
+        var published = (await publishResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>())!.Data!;
+        Assert.Equal(EventStatus.Published, published.Status);
+
+        // Published -> Draft blocked when active registrations exist -> 409 Conflict
+        await factory.SeedRegistrationAsync(draftEvent.Id, factory.AttendeeId);
+        var revertBlocked = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Draft });
+        Assert.Equal(HttpStatusCode.Conflict, revertBlocked.StatusCode);
+
+        // Published -> Completed -> 200 OK
+        var completeResp = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Completed });
+        Assert.Equal(HttpStatusCode.OK, completeResp.StatusCode);
+        var completed = (await completeResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>())!.Data!;
+        Assert.Equal(EventStatus.Completed, completed.Status);
+
+        // Completed -> Published is blocked (terminal) -> 409 Conflict
+        var fromCompleted = await organizerClient.PatchAsJsonAsync($"/api/events/{draftEvent.Id}/status", new UpdateEventStatusRequest { Status = EventStatus.Published });
+        Assert.Equal(HttpStatusCode.Conflict, fromCompleted.StatusCode);
     }
 
     [Fact]

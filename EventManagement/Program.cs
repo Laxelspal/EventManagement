@@ -2,6 +2,8 @@ using System.Text;
 using EventManagement.Application;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
+using EventManagement.Authorization;
+using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure;
 using EventManagement.Infrastructure.Persistence;
 using EventManagement.Infrastructure.Persistence.Seed;
@@ -61,7 +63,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 
         options.Events = new JwtBearerEvents
         {
-            // Reject tokens of users deactivated or deleted after the token was issued.
+            // Reject tokens of users deactivated, deleted, or whose role changed after token issuance.
             OnTokenValidated = async context =>
             {
                 var rawId = context.Principal?.FindFirst(JwtTokenGenerator.DomainUserIdClaim)?.Value;
@@ -72,13 +74,22 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
                 }
 
                 var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                var isActive = await db.DomainUsers
+                var userState = await db.DomainUsers
                     .AsNoTracking()
-                    .AnyAsync(u => u.Id == userId && u.IsActive, context.HttpContext.RequestAborted);
+                    .Where(u => u.Id == userId)
+                    .Select(u => new { u.IsActive, u.Role })
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
 
-                if (!isActive)
+                if (userState is null || !userState.IsActive)
                 {
                     context.Fail("User account is inactive or no longer exists.");
+                    return;
+                }
+
+                var tokenRole = context.Principal?.FindFirst(JwtTokenGenerator.RoleClaim)?.Value;
+                if (!string.Equals(tokenRole, userState.Role.ToString(), StringComparison.Ordinal))
+                {
+                    context.Fail("User role has changed. Please sign in again.");
                 }
             },
             OnChallenge = async context =>
@@ -96,7 +107,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(AuthorizationPolicies.RequireAdmin, policy =>
+        policy.RequireRole(nameof(UserRole.Admin)));
+
+    options.AddPolicy(AuthorizationPolicies.RequireEventManager, policy =>
+        policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Organizer)));
+});
 
 // ---------- CORS ----------
 var allowedOrigins = builder.Configuration

@@ -11,7 +11,6 @@ public sealed class EventService : IEventService
 {
     private readonly IEventRepository _eventRepository;
     private readonly ICategoryRepository _categoryRepository;
-    private readonly IRepository<User> _userRepository;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
@@ -19,14 +18,12 @@ public sealed class EventService : IEventService
     public EventService(
         IEventRepository eventRepository,
         ICategoryRepository categoryRepository,
-        IRepository<User> userRepository,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider)
     {
         _eventRepository = eventRepository;
         _categoryRepository = categoryRepository;
-        _userRepository = userRepository;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
@@ -72,10 +69,9 @@ public sealed class EventService : IEventService
         CreateEventRequest request,
         CancellationToken cancellationToken = default)
     {
-        var organizerId = await ResolveOrganizerIdAsync(cancellationToken);
-        if (organizerId is null)
+        if (_currentUserService.UserId is not Guid organizerId)
         {
-            return ServiceResult<EventDetailsDto>.BadRequest("No active organizer account is available.");
+            return ServiceResult<EventDetailsDto>.Unauthorized("Authentication is required to create an event.");
         }
 
         var validationError = await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
@@ -92,7 +88,7 @@ public sealed class EventService : IEventService
         var entity = new Event
         {
             CategoryId = request.CategoryId,
-            OrganizerId = organizerId.Value,
+            OrganizerId = organizerId,
             Title = title,
             Slug = slug,
             Description = request.Description.Trim(),
@@ -129,6 +125,12 @@ public sealed class EventService : IEventService
         if (existingEvent is null)
         {
             return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
         }
 
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
@@ -176,12 +178,74 @@ public sealed class EventService : IEventService
         return await GetByIdAsync(id, cancellationToken);
     }
 
+    public async Task<ServiceResult<EventDetailsDto>> UpdateStatusAsync(
+        Guid id,
+        UpdateEventStatusRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Enum.IsDefined(request.Status))
+        {
+            return ServiceResult<EventDetailsDto>.BadRequest("Invalid event status.");
+        }
+
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
+        }
+
+        if (existingEvent.Status == request.Status)
+        {
+            return await GetByIdAsync(id, cancellationToken);
+        }
+
+        if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
+        {
+            return ServiceResult<EventDetailsDto>.Conflict(
+                $"Cannot change status of a {existingEvent.Status} event.");
+        }
+
+        if (existingEvent.Status == EventStatus.Draft && request.Status == EventStatus.Completed)
+        {
+            return ServiceResult<EventDetailsDto>.BadRequest(
+                "A draft event must be published before it can be marked as completed.");
+        }
+
+        if (existingEvent.Status == EventStatus.Published && request.Status == EventStatus.Draft)
+        {
+            var activeRegistrations = await _eventRepository.GetActiveRegistrationCountAsync(id, cancellationToken);
+            if (activeRegistrations > 0)
+            {
+                return ServiceResult<EventDetailsDto>.Conflict(
+                    "Cannot revert a published event to draft while active registrations exist.");
+            }
+        }
+
+        existingEvent.Status = request.Status;
+        _eventRepository.Update(existingEvent);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
     public async Task<ServiceResult> CancelAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
             return ServiceResult.NotFound($"Event '{id}' was not found.");
+        }
+
+        var authError = AuthorizeEventManagement(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
         }
 
         if (existingEvent.Status == EventStatus.Cancelled)
@@ -209,6 +273,12 @@ public sealed class EventService : IEventService
             return ServiceResult.NotFound($"Event '{id}' was not found.");
         }
 
+        var authError = AuthorizeEventManagement(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
+        }
+
         if (await _eventRepository.HasRegistrationsAsync(id, cancellationToken))
         {
             return ServiceResult.Conflict(
@@ -221,27 +291,53 @@ public sealed class EventService : IEventService
         return ServiceResult.Ok();
     }
 
-    private static EventVisibilityContext GetReadVisibilityContext()
-        => new(null, true);
-
-    private async Task<Guid?> ResolveOrganizerIdAsync(CancellationToken cancellationToken)
+    private EventVisibilityContext GetReadVisibilityContext()
     {
-        if (_currentUserService.UserId is Guid currentUserId)
+        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
         {
-            var currentUser = await _userRepository.GetByIdAsync(currentUserId, cancellationToken);
-            if (currentUser is not null && currentUser.IsActive)
-            {
-                return currentUser.Id;
-            }
+            return new EventVisibilityContext(null, IncludeAllStatuses: true);
         }
 
-        var users = await _userRepository.ListAllAsync(cancellationToken);
-        var fallbackOrganizer = users
-            .Where(u => u.IsActive)
-            .OrderByDescending(u => u.Role == UserRole.Admin || u.Role == UserRole.Organizer)
-            .FirstOrDefault();
+        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) && _currentUserService.UserId is Guid organizerId)
+        {
+            return new EventVisibilityContext(organizerId, IncludeAllStatuses: false);
+        }
 
-        return fallbackOrganizer?.Id;
+        return new EventVisibilityContext(null, IncludeAllStatuses: false);
+    }
+
+    private ServiceResult? AuthorizeEventManagement(Event existingEvent)
+    {
+        if (_currentUserService.UserId is not Guid currentUserId)
+        {
+            return ServiceResult.Unauthorized("Authentication is required.");
+        }
+
+        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        {
+            return null;
+        }
+
+        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) &&
+            existingEvent.OrganizerId == currentUserId)
+        {
+            return null;
+        }
+
+        return ServiceResult.Forbidden("You do not have permission to manage this event.");
+    }
+
+    private ServiceResult<T>? AuthorizeEventManagement<T>(Event existingEvent)
+    {
+        var authError = AuthorizeEventManagement(existingEvent);
+        if (authError is null)
+        {
+            return null;
+        }
+
+        return authError.StatusCode == 401
+            ? ServiceResult<T>.Unauthorized(authError.Error!)
+            : ServiceResult<T>.Forbidden(authError.Error!);
     }
 
     private async Task<string?> ValidateEventRequestAsync(

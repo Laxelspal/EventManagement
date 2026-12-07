@@ -58,14 +58,14 @@ public sealed class CategoriesApiTests
         Assert.Null(deactivateEnvelope.Data);
         Assert.Null(deactivateEnvelope.Error);
 
-        // Default list excludes deactivated category; includeInactive=true and GetById return it
+        // Default list excludes deactivated category; includeInactive=true is restricted to Admin
         var guestDefaultAfterDeactivate = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories");
         Assert.True(guestDefaultAfterDeactivate!.Success);
         Assert.Empty(guestDefaultAfterDeactivate.Data!);
 
         var guestAfterDeactivate = await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?includeInactive=true");
         Assert.True(guestAfterDeactivate!.Success);
-        Assert.Single(guestAfterDeactivate.Data!);
+        Assert.Empty(guestAfterDeactivate.Data!);
 
         var guestGetById = await guestClient.GetAsync($"/api/categories/{created.Id}");
         Assert.Equal(HttpStatusCode.OK, guestGetById.StatusCode);
@@ -96,21 +96,40 @@ public sealed class CategoriesApiTests
     }
 
     [Fact]
-    public async Task Anonymous_And_NonAdmin_Clients_Can_Mutate_Categories_When_Unrestricted()
+    public async Task Anonymous_And_NonAdmin_Clients_Cannot_Mutate_Categories()
     {
         await using var factory = new CustomWebApplicationFactory();
         await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
         using var guestClient = factory.CreateClientAs(null);
         using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
         using var organizerClient = factory.CreateClientAs(UserRole.Organizer);
 
-        var guestResp = await guestClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Music" });
-        var attendeeResp = await attendeeClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Sports" });
-        var organizerResp = await organizerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Art" });
+        var seedResp = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Seeded" });
+        Assert.Equal(HttpStatusCode.Created, seedResp.StatusCode);
+        var categoryId = (await seedResp.Content.ReadFromJsonAsync<ApiResponse<CategoryDto>>())!.Data!.Id;
 
-        Assert.Equal(HttpStatusCode.Created, guestResp.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, attendeeResp.StatusCode);
-        Assert.Equal(HttpStatusCode.Created, organizerResp.StatusCode);
+        var updatePayload = new UpdateCategoryRequest { Name = "Updated", IsActive = true };
+
+        // Anonymous -> 401 Unauthorized on all write endpoints
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Music" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PutAsJsonAsync($"/api/categories/{categoryId}", updatePayload)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PatchAsync($"/api/categories/{categoryId}/deactivate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.DeleteAsync($"/api/categories/{categoryId}")).StatusCode);
+
+        // Attendee & Organizer -> 403 Forbidden on all write endpoints
+        foreach (var client in new[] { attendeeClient, organizerClient })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Blocked" })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/categories/{categoryId}", updatePayload)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PatchAsync($"/api/categories/{categoryId}/deactivate", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/api/categories/{categoryId}")).StatusCode);
+        }
+
+        // Public reads remain accessible
+        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync("/api/categories")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await attendeeClient.GetAsync($"/api/categories/{categoryId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await organizerClient.GetAsync($"/api/categories/{categoryId}")).StatusCode);
     }
 
     [Fact]

@@ -10,6 +10,7 @@ public interface IEventService
     Task<ServiceResult<EventDetailsDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ServiceResult<EventDetailsDto>> CreateAsync(CreateEventRequest request, CancellationToken cancellationToken = default);
     Task<ServiceResult<EventDetailsDto>> UpdateAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default);
+    Task<ServiceResult<EventDetailsDto>> UpdateStatusAsync(Guid id, UpdateEventStatusRequest request, CancellationToken cancellationToken = default);
     Task<ServiceResult> CancelAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ServiceResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

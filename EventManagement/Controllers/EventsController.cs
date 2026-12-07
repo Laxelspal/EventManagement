@@ -1,6 +1,8 @@
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
 using EventManagement.Application.Services;
+using EventManagement.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EventManagement.Controllers;
@@ -17,18 +19,21 @@ public sealed class EventsController : ApiControllerBase
     }
 
     [HttpGet]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<PagedResultDto<EventListItemDto>>>> Search(
         [FromQuery] EventQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await _eventService.SearchAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<EventDetailsDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await _eventService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
     public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Create(
         [FromBody] CreateEventRequest request,
         CancellationToken cancellationToken = default)
@@ -38,19 +43,30 @@ public sealed class EventsController : ApiControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
     public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Update(
         Guid id,
         [FromBody] UpdateEventRequest request,
         CancellationToken cancellationToken = default)
         => FromResult(await _eventService.UpdateAsync(id, request, cancellationToken));
 
+    [HttpPatch("{id:guid}/status")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> UpdateStatus(
+        Guid id,
+        [FromBody] UpdateEventStatusRequest request,
+        CancellationToken cancellationToken = default)
+        => FromResult(await _eventService.UpdateStatusAsync(id, request, cancellationToken));
+
     [HttpPatch("{id:guid}/cancel")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
     public async Task<ActionResult<ApiResponse<object>>> Cancel(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await _eventService.CancelAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
     public async Task<ActionResult<ApiResponse<object>>> Delete(
         Guid id,
         CancellationToken cancellationToken = default)

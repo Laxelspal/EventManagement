@@ -325,7 +325,11 @@ public sealed class AuthApiTests
         Assert.Equal(HttpStatusCode.Created, adminCreate.StatusCode);
 
         var attendeeCreate = await attendeeClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Hacking" });
-        Assert.Equal(HttpStatusCode.Created, attendeeCreate.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, attendeeCreate.StatusCode);
+        var forbiddenEnvelope = await attendeeCreate.Content.ReadFromJsonAsync<ApiResponse<object>>();
+        Assert.NotNull(forbiddenEnvelope);
+        Assert.False(forbiddenEnvelope!.Success);
+        Assert.False(string.IsNullOrWhiteSpace(forbiddenEnvelope.Error));
 
         var meEnvelope = await attendeeClient.GetFromJsonAsync<ApiResponse<UserSummaryDto>>("/api/auth/me");
         Assert.True(meEnvelope!.Success);
