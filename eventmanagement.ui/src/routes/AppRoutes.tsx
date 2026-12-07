@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { useToast } from '../hooks/useToast'
+import { EventsPage } from '../pages/EventsPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { tokenStorage } from '../services/api/tokenStorage'
 import { UserRoleValues } from '../types/api.types'
@@ -25,15 +26,7 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/events" replace />} />
 
         {/* Public routes */}
-        <Route
-          path="/events"
-          element={
-            <PlaceholderPage
-              title="Events"
-              description="Event Explorer with search, filters, sorting, and pagination will be built here."
-            />
-          }
-        />
+        <Route path="/events" element={<EventsPage />} />
         <Route
           path="/events/:id"
           element={

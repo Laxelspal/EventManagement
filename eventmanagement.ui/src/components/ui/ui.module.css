@@ -139,6 +139,15 @@
   font-size: 13px;
 }
 
+.buttonSpinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
 /* Form Controls */
 .field {
   display: flex;
@@ -242,6 +251,10 @@
   overflow: hidden;
 }
 
+.modalDialogLg {
+  max-width: 720px;
+}
+
 .modalHeader {
   display: flex;
   align-items: center;
@@ -254,6 +267,12 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+
+.modalCloseButton {
+  font-size: 20px;
+  line-height: 1;
+  padding: 4px 8px;
 }
 
 .modalBody {

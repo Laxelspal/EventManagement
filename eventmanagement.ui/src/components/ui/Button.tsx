@@ -8,6 +8,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: ButtonSize
   loading?: boolean
+  loadingText?: string
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -21,6 +22,7 @@ export function Button({
   variant = 'primary',
   size = 'md',
   loading = false,
+  loadingText = 'Loading...',
   disabled,
   className = '',
   children,
@@ -38,7 +40,8 @@ export function Button({
 
   return (
     <button type={type} className={classes} disabled={disabled || loading} {...rest}>
-      {loading ? 'Loading...' : children}
+      {loading && <span className={styles.buttonSpinner} aria-hidden="true" />}
+      {loading ? loadingText : children}
     </button>
   )
 }
