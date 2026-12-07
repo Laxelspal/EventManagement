@@ -11,6 +11,8 @@ namespace EventManagement.Infrastructure.Persistence;
 
 public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>, IUnitOfWork
 {
+    private static readonly SemaphoreSlim SqliteTransactionGate = new(1, 1);
+
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
     }
@@ -22,6 +24,44 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
     public DbSet<Notification> Notifications => Set<Notification>();
+
+    public async Task<TResult> ExecuteInTransactionAsync<TResult>(
+        Func<CancellationToken, Task<TResult>> operation,
+        CancellationToken cancellationToken = default)
+    {
+        var useSqliteGate = !Database.IsSqlServer();
+        if (useSqliteGate)
+        {
+            await SqliteTransactionGate.WaitAsync(cancellationToken);
+        }
+
+        try
+        {
+            var strategy = Database.CreateExecutionStrategy();
+            return await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+                try
+                {
+                    var result = await operation(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return result;
+                }
+                catch
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    throw;
+                }
+            });
+        }
+        finally
+        {
+            if (useSqliteGate)
+            {
+                SqliteTransactionGate.Release();
+            }
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
