@@ -42,6 +42,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         <NavLink to="/events" className={linkClass} onClick={onClose}>
           Events
         </NavLink>
+        <NavLink to="/categories" className={linkClass} onClick={onClose}>
+          Categories
+        </NavLink>
 
         {isAuthenticated && (
           <>

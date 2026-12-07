@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { useToast } from '../../hooks/useToast'
+import { LoginModal } from '../auth/LoginModal'
+import { RegisterModal } from '../auth/RegisterModal'
 import { Button } from '../ui'
 
 interface NavbarProps {
@@ -8,11 +12,15 @@ interface NavbarProps {
 
 export function Navbar({ onToggleSidebar }: NavbarProps) {
   const { user, isAuthenticated, logout } = useAuth()
+  const { showToast } = useToast()
   const navigate = useNavigate()
+  const [loginModalOpen, setLoginModalOpen] = useState(false)
+  const [registerModalOpen, setRegisterModalOpen] = useState(false)
 
   const handleLogout = () => {
     logout()
-    navigate('/login')
+    showToast('You have been logged out.', 'info')
+    navigate('/events', { replace: true })
   }
 
   return (
@@ -46,19 +54,32 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
           </>
         ) : (
           <>
-            <Link to="/login" className="no-underline hover:no-underline">
-              <Button variant="ghost" size="sm">
-                Log in
-              </Button>
-            </Link>
-            <Link to="/register" className="no-underline hover:no-underline">
-              <Button variant="primary" size="sm">
-                Register
-              </Button>
-            </Link>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLoginModalOpen(true)}
+            >
+              Log in
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setRegisterModalOpen(true)}
+            >
+              Register
+            </Button>
           </>
         )}
       </div>
+
+      <LoginModal
+        open={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
+      />
+      <RegisterModal
+        open={registerModalOpen}
+        onClose={() => setRegisterModalOpen(false)}
+      />
     </header>
   )
 }

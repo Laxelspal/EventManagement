@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { useToast } from '../hooks/useToast'
+import { CategoriesPage } from '../pages/CategoriesPage'
 import { EventsPage } from '../pages/EventsPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { tokenStorage } from '../services/api/tokenStorage'
@@ -27,6 +28,7 @@ export function AppRoutes() {
 
         {/* Public routes */}
         <Route path="/events" element={<EventsPage />} />
+        <Route path="/categories" element={<CategoriesPage />} />
         <Route
           path="/events/:id"
           element={
@@ -102,15 +104,7 @@ export function AppRoutes() {
 
         {/* Admin-only routes */}
         <Route element={<ProtectedRoute allowedRoles={[UserRoleValues.Admin]} />}>
-          <Route
-            path="/admin/categories"
-            element={
-              <PlaceholderPage
-                title="Categories"
-                description="Admin category management will be built here."
-              />
-            }
-          />
+          <Route path="/admin/categories" element={<CategoriesPage />} />
         </Route>
 
         <Route
