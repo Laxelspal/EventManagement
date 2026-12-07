@@ -9,6 +9,7 @@ public static class DependencyInjection
     {
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IEventService, EventService>();
+        services.AddScoped<IUserService, UserService>();
 
         return services;
     }

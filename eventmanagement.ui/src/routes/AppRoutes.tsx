@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { useToast } from '../hooks/useToast'
 import { CategoriesPage } from '../pages/CategoriesPage'
+import { EventDetailsPage } from '../pages/EventDetailsPage'
 import { EventsPage } from '../pages/EventsPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { tokenStorage } from '../services/api/tokenStorage'
@@ -29,15 +30,7 @@ export function AppRoutes() {
         {/* Public routes */}
         <Route path="/events" element={<EventsPage />} />
         <Route path="/categories" element={<CategoriesPage />} />
-        <Route
-          path="/events/:id"
-          element={
-            <PlaceholderPage
-              title="Event Details"
-              description="Event details and registration actions will be built here."
-            />
-          }
-        />
+        <Route path="/events/:id" element={<EventDetailsPage />} />
 
         {/* Guest-only auth routes */}
         <Route element={<PublicOnlyRoute />}>

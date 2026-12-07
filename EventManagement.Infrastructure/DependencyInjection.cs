@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<IEventRepository, EventRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
 
         services.AddIdentityCore<ApplicationUser>(options =>
             {
@@ -53,6 +54,7 @@ public static class DependencyInjection
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<AppDbContext>();
 
+        services.AddScoped<IIdentityUserProvisioner, IdentityUserProvisioner>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<DevDataSeeder>();
 

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AddEventModal } from '../components/events/AddEventModal'
 import {
   Alert,
@@ -146,7 +147,16 @@ export function EventsPage() {
       header: 'Event',
       render: (row) => (
         <div>
-          <div className="font-medium text-slate-900">{row.title}</div>
+          {row.id ? (
+            <Link
+              to={`/events/${row.id}`}
+              className="font-medium text-slate-900 hover:text-blue-600 hover:underline"
+            >
+              {row.title}
+            </Link>
+          ) : (
+            <div className="font-medium text-slate-900">{row.title}</div>
+          )}
           <div className="text-xs text-slate-500">{row.categoryName}</div>
         </div>
       ),

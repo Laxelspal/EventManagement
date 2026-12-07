@@ -6,9 +6,7 @@ using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace EventManagement.Infrastructure.Identity;
 
@@ -19,88 +17,51 @@ namespace EventManagement.Infrastructure.Identity;
 public sealed class AuthService : IAuthService
 {
     private const string InvalidCredentialsMessage = "Invalid email or password.";
-    private const string DuplicateEmailMessage = "An account with this email already exists.";
 
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IIdentityUserProvisioner _identityUserProvisioner;
     private readonly IJwtTokenGenerator _tokenGenerator;
     private readonly ICurrentUserService _currentUserService;
-    private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
+        IIdentityUserProvisioner identityUserProvisioner,
         IJwtTokenGenerator tokenGenerator,
-        ICurrentUserService currentUserService,
-        ILogger<AuthService> logger)
+        ICurrentUserService currentUserService)
     {
         _dbContext = dbContext;
         _userManager = userManager;
+        _identityUserProvisioner = identityUserProvisioner;
         _tokenGenerator = tokenGenerator;
         _currentUserService = currentUserService;
-        _logger = logger;
     }
 
     public async Task<ServiceResult<AuthResponse>> RegisterAsync(
         RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
-        var fullName = request.FullName?.Trim() ?? string.Empty;
-        var email = NormalizeEmail(request.Email);
-        var phone = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
-
-        var validationError = ValidateRegistration(fullName, email, request.Password, request.ConfirmPassword);
-        if (validationError is not null)
-        {
-            return ServiceResult<AuthResponse>.BadRequest(validationError);
-        }
-
-        if (await EmailExistsAsync(email, cancellationToken))
-        {
-            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
-        }
-
-        var domainUser = new User
-        {
-            FullName = fullName,
-            Email = email,
-            PhoneNumber = phone,
-            Role = UserRole.Attendee, // Never taken from the client.
-            IsActive = true
-        };
-
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
-        {
-            _dbContext.DomainUsers.Add(domainUser);
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            var appUser = new ApplicationUser
+        var created = await _identityUserProvisioner.CreateUserAsync(
+            new CreateIdentityUserRequest
             {
-                UserName = email,
-                Email = email,
-                PhoneNumber = phone,
-                DomainUserId = domainUser.Id
-            };
+                FullName = request.FullName,
+                Email = request.Email,
+                Password = request.Password,
+                ConfirmPassword = request.ConfirmPassword,
+                PhoneNumber = request.PhoneNumber,
+                Role = UserRole.Attendee // Never taken from the client.
+            },
+            cancellationToken);
 
-            var result = await _userManager.CreateAsync(appUser, request.Password);
-            if (!result.Succeeded)
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return MapIdentityFailure(result);
-            }
-
-            await transaction.CommitAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+        if (!created.IsSuccess)
         {
-            // Two concurrent registrations with the same email: the unique index is the final safeguard.
-            await transaction.RollbackAsync(cancellationToken);
-            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
+            return created.StatusCode == 409
+                ? ServiceResult<AuthResponse>.Conflict(created.Error!)
+                : ServiceResult<AuthResponse>.BadRequest(created.Error!);
         }
 
-        _logger.LogInformation("Registered new attendee account {UserId}", domainUser.Id);
-        return ServiceResult<AuthResponse>.Created(BuildAuthResponse(domainUser));
+        return ServiceResult<AuthResponse>.Created(BuildAuthResponse(created.Data!));
     }
 
     public async Task<ServiceResult<AuthResponse>> LoginAsync(
@@ -179,80 +140,6 @@ public sealed class AuthService : IAuthService
             ExpiresAtUtc = expiresAtUtc,
             User = UserSummaryDto.FromEntity(user)
         };
-    }
-
-    private async Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
-    {
-        if (await _dbContext.DomainUsers.AnyAsync(u => u.Email == email, cancellationToken))
-        {
-            return true;
-        }
-
-        var normalizedEmail = _userManager.NormalizeEmail(email);
-        return await _userManager.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
-    }
-
-    private static string? ValidateRegistration(string fullName, string email, string? password, string? confirmPassword)
-    {
-        var errors = new List<string>();
-
-        if (fullName.Length is < 2 or > 150)
-        {
-            errors.Add("Full name must be between 2 and 150 characters.");
-        }
-
-        if (string.IsNullOrEmpty(email))
-        {
-            errors.Add("Email is required.");
-        }
-
-        if (string.IsNullOrEmpty(password))
-        {
-            errors.Add("Password is required.");
-        }
-        else if (!string.Equals(password, confirmPassword, StringComparison.Ordinal))
-        {
-            errors.Add("Password and confirmation password do not match.");
-        }
-
-        return errors.Count > 0 ? string.Join(" ", errors) : null;
-    }
-
-    private static ServiceResult<AuthResponse> MapIdentityFailure(IdentityResult result)
-    {
-        var isDuplicate = result.Errors.Any(e =>
-            string.Equals(e.Code, "DuplicateEmail", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(e.Code, "DuplicateUserName", StringComparison.OrdinalIgnoreCase));
-
-        if (isDuplicate)
-        {
-            return ServiceResult<AuthResponse>.Conflict(DuplicateEmailMessage);
-        }
-
-        var errorMessage = string.Join(
-            " ",
-            result.Errors
-                .Select(e => e.Description)
-                .Where(d => !string.IsNullOrWhiteSpace(d))
-                .Distinct());
-
-        if (string.IsNullOrWhiteSpace(errorMessage))
-        {
-            errorMessage = "User registration failed due to validation errors.";
-        }
-
-        return ServiceResult<AuthResponse>.BadRequest(errorMessage);
-    }
-
-    private static bool IsUniqueConstraintViolation(DbUpdateException ex)
-    {
-        if (ex.InnerException is SqlException sqlException)
-        {
-            return sqlException.Number is 2601 or 2627;
-        }
-
-        // SQLite (used by integration tests) reports "UNIQUE constraint failed".
-        return ex.InnerException?.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private static string NormalizeEmail(string? email)
