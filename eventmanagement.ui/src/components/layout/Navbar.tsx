@@ -1,7 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../ui'
-import styles from './AppLayout.module.css'
 
 interface NavbarProps {
   onToggleSidebar: () => void
@@ -17,37 +16,42 @@ export function Navbar({ onToggleSidebar }: NavbarProps) {
   }
 
   return (
-    <header className={styles.navbar}>
-      <div className={styles.navLeft}>
+    <header className="sticky top-0 z-100 flex h-15 items-center justify-between border-b border-slate-200 bg-white px-5">
+      <div className="flex items-center gap-3">
         <button
           type="button"
-          className={styles.menuButton}
+          className="inline-flex rounded-md border border-slate-200 bg-transparent px-2 py-1 text-base md:hidden"
           onClick={onToggleSidebar}
           aria-label="Toggle navigation menu"
         >
           ☰
         </button>
-        <Link to="/" className={styles.brand}>
+        <Link
+          to="/"
+          className="text-base font-bold text-slate-900 no-underline hover:text-blue-600 hover:no-underline"
+        >
           Event Management
         </Link>
       </div>
 
-      <div className={styles.navRight}>
+      <div className="flex items-center gap-3">
         {isAuthenticated ? (
           <>
-            <span className={styles.userBadge}>{user?.fullName ?? user?.email}</span>
+            <span className="text-[13px] text-slate-500">
+              {user?.fullName ?? user?.email}
+            </span>
             <Button variant="secondary" size="sm" onClick={handleLogout}>
               Log out
             </Button>
           </>
         ) : (
           <>
-            <Link to="/login">
+            <Link to="/login" className="no-underline hover:no-underline">
               <Button variant="ghost" size="sm">
                 Log in
               </Button>
             </Link>
-            <Link to="/register">
+            <Link to="/register" className="no-underline hover:no-underline">
               <Button variant="primary" size="sm">
                 Register
               </Button>

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { EmptyState } from './EmptyState'
 import { Spinner } from './Spinner'
-import styles from './ui.module.css'
 
 export interface TableColumn<T> {
   key: string
@@ -43,20 +42,30 @@ export function DataTable<T>({
   }
 
   return (
-    <div className={styles.tableWrap}>
-      <table className={styles.table}>
+    <div className="w-full overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.key}>{col.header}</th>
+              <th
+                key={col.key}
+                className="border-b border-slate-200 bg-slate-100 px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-500"
+              >
+                {col.header}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={getRowKey(row)}>
+            <tr key={getRowKey(row)} className="group hover:bg-slate-50">
               {columns.map((col) => (
-                <td key={col.key}>{col.render(row)}</td>
+                <td
+                  key={col.key}
+                  className="border-b border-slate-200 px-3.5 py-2.5 group-last:border-b-0"
+                >
+                  {col.render(row)}
+                </td>
               ))}
             </tr>
           ))}

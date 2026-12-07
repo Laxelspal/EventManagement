@@ -1,7 +1,9 @@
 import {
   EventStatusValues,
   type CreateEventRequest,
+  type EventDetails,
   type EventStatus,
+  type UpdateEventRequest,
 } from '../../types/api.types'
 
 export interface EventFormValues {
@@ -53,7 +55,42 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export function validateEventForm(values: EventFormValues): EventFormErrors {
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+export function toDateTimeLocalValue(isoUtc?: string | null): string {
+  if (!isoUtc) return ''
+  const date = new Date(isoUtc)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+export function fromEventDetails(details: EventDetails): EventFormValues {
+  return {
+    title: details.title ?? '',
+    categoryId: details.category?.id ?? '',
+    description: details.description ?? '',
+    isOnline: Boolean(details.isOnline),
+    venueName: details.venueName ?? '',
+    address: details.address ?? '',
+    city: details.city ?? '',
+    onlineUrl: details.onlineUrl ?? '',
+    startAt: toDateTimeLocalValue(details.startAtUtc),
+    endAt: toDateTimeLocalValue(details.endAtUtc),
+    registrationStartAt: toDateTimeLocalValue(details.registrationStartAtUtc),
+    registrationEndAt: toDateTimeLocalValue(details.registrationEndAtUtc),
+    capacity: details.capacity !== undefined ? String(details.capacity) : '',
+    ticketPrice: details.ticketPrice !== undefined ? String(details.ticketPrice) : '0',
+    currency: details.currency ?? 'USD',
+    status: String(details.status ?? EventStatusValues.Draft),
+  }
+}
+
+export function validateEventForm(
+  values: EventFormValues,
+  options: { isEdit?: boolean } = {},
+): EventFormErrors {
   const errors: EventFormErrors = {}
   const now = new Date()
 
@@ -104,7 +141,7 @@ export function validateEventForm(values: EventFormValues): EventFormErrors {
 
   if (!startDate || Number.isNaN(startDate.getTime())) {
     errors.startAt = 'Start date and time is required.'
-  } else if (startDate <= now) {
+  } else if (!options.isEdit && startDate <= now) {
     errors.startAt = 'Start date and time must be in the future.'
   }
 
@@ -156,7 +193,9 @@ export function validateEventForm(values: EventFormValues): EventFormErrors {
   return errors
 }
 
-export function toCreateEventRequest(values: EventFormValues): CreateEventRequest {
+export function toEventWriteRequest(
+  values: EventFormValues,
+): CreateEventRequest & UpdateEventRequest {
   const trimOrNull = (val: string) => {
     const trimmed = val.trim()
     return trimmed ? trimmed : null

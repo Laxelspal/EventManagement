@@ -92,7 +92,10 @@ export function usePaginatedQuery<TItem, TQuery extends PaginationParams>(
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
 
   const setSearch = useCallback((search: string) => {
-    setQuery((prev) => ({ ...prev, Search: search, Skip: 0 }))
+    setQuery((prev) => {
+      if ((prev.Search ?? '') === search) return prev
+      return { ...prev, Search: search, Skip: 0 }
+    })
   }, [])
 
   const setSort = useCallback((sortBy: string, isDescending?: boolean) => {

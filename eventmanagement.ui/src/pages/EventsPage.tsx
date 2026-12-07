@@ -4,12 +4,15 @@ import {
   Alert,
   Button,
   DataTable,
+  Modal,
   Pagination,
   SearchSortBar,
   type SelectOption,
   type TableColumn,
 } from '../components/ui'
+import { useApiRequest } from '../hooks/useApiRequest'
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery'
+import { useToast } from '../hooks/useToast'
 import { eventsService } from '../services/events.service'
 import {
   EventStatusValues,
@@ -56,7 +59,46 @@ function formatPrice(price?: number | string, currency?: string): string {
 }
 
 export function EventsPage() {
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const { showToast } = useToast()
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false)
+  const [editingEventId, setEditingEventId] = useState<string | null>(null)
+  const [eventToDelete, setEventToDelete] = useState<EventListItem | null>(null)
+
+  const {
+    loading: deleting,
+    error: deleteError,
+    execute: deleteEvent,
+    reset: resetDelete,
+  } = useApiRequest<boolean, [string]>(async (signal, id) => {
+    await eventsService.remove(id, signal)
+    return true
+  })
+
+  const openAddModal = () => {
+    setEditingEventId(null)
+    setIsFormModalOpen(true)
+  }
+
+  const openEditModal = (id: string) => {
+    setEditingEventId(id)
+    setIsFormModalOpen(true)
+  }
+
+  const closeFormModal = () => {
+    setIsFormModalOpen(false)
+    setEditingEventId(null)
+  }
+
+  const openDeleteModal = (event: EventListItem) => {
+    resetDelete()
+    setEventToDelete(event)
+  }
+
+  const closeDeleteModal = () => {
+    if (deleting) return
+    resetDelete()
+    setEventToDelete(null)
+  }
 
   const fetchEvents = useCallback(
     (query: EventQueryParams, signal: AbortSignal) => eventsService.search(query, signal),
@@ -81,6 +123,22 @@ export function EventsPage() {
     IsDescending: false,
     Take: 10,
   })
+
+  const handleConfirmDelete = async () => {
+    if (!eventToDelete?.id || deleting) return
+
+    const deleted = await deleteEvent(eventToDelete.id)
+    if (deleted) {
+      showToast('Event deleted successfully.', 'success')
+      resetDelete()
+      setEventToDelete(null)
+      if (items.length === 1 && page > 1) {
+        setPage(page - 1)
+      } else {
+        refetch()
+      }
+    }
+  }
 
   const columns: TableColumn<EventListItem>[] = [
     {
@@ -134,6 +192,42 @@ export function EventsPage() {
         )
       },
     },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => {
+        const canEdit =
+          Boolean(row.id) &&
+          row.status !== EventStatusValues.Cancelled &&
+          row.status !== EventStatusValues.Completed
+
+        return (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!canEdit}
+              title={
+                canEdit
+                  ? 'Edit event'
+                  : 'Cancelled or completed events cannot be edited'
+              }
+              onClick={() => row.id && openEditModal(row.id)}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={!row.id || deleting}
+              onClick={() => openDeleteModal(row)}
+            >
+              Delete
+            </Button>
+          </div>
+        )
+      },
+    },
   ]
 
   return (
@@ -145,7 +239,7 @@ export function EventsPage() {
             Browse upcoming events or create a new event.
           </p>
         </div>
-        <Button variant="primary" onClick={() => setIsAddModalOpen(true)}>
+        <Button variant="primary" onClick={openAddModal}>
           + Add Event
         </Button>
       </div>
@@ -167,12 +261,22 @@ export function EventsPage() {
         rows={items}
         getRowKey={(row) => row.id ?? row.slug ?? String(row.title)}
         loading={loading}
-        emptyTitle="No events found"
-        emptyDescription="Get started by creating your first event."
+        emptyTitle={query.Search?.trim() ? 'No matching events' : 'No events found'}
+        emptyDescription={
+          query.Search?.trim()
+            ? `No events matched "${query.Search.trim()}". Try a different search term.`
+            : 'Get started by creating your first event.'
+        }
         emptyAction={
-          <Button variant="primary" onClick={() => setIsAddModalOpen(true)}>
-            Add Event
-          </Button>
+          query.Search?.trim() ? (
+            <Button variant="secondary" onClick={() => setSearch('')}>
+              Clear search
+            </Button>
+          ) : (
+            <Button variant="primary" onClick={openAddModal}>
+              Add Event
+            </Button>
+          )
         }
       />
 
@@ -187,10 +291,44 @@ export function EventsPage() {
       )}
 
       <AddEventModal
-        open={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onCreated={() => refetch()}
+        open={isFormModalOpen}
+        eventId={editingEventId}
+        onClose={closeFormModal}
+        onSaved={() => refetch()}
       />
+
+      <Modal
+        open={Boolean(eventToDelete)}
+        title="Delete Event"
+        onClose={closeDeleteModal}
+        closeDisabled={deleting}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDeleteModal} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={handleConfirmDelete}
+              loading={deleting}
+              loadingText="Deleting..."
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {deleteError && <Alert variant="error">{deleteError}</Alert>}
+          <p className="m-0 text-sm text-slate-700">
+            Are you sure you want to delete{' '}
+            <span className="font-semibold text-slate-900">
+              {eventToDelete?.title ?? 'this event'}
+            </span>
+            ? This action cannot be undone.
+          </p>
+        </div>
+      </Modal>
     </div>
   )
 }

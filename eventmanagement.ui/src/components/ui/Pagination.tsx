@@ -1,5 +1,5 @@
 import { Button } from './Button'
-import styles from './ui.module.css'
+import { CONTROL_BASE_CLASS } from './controlClasses'
 
 interface PaginationProps {
   page: number
@@ -26,19 +26,18 @@ export function Pagination({
   const end = Math.min(page * pageSize, totalCount)
 
   return (
-    <div className={styles.pagination}>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-slate-500">
       <span>
         Showing {start}–{end} of {totalCount}
       </span>
 
-      <div className={styles.paginationControls}>
+      <div className="flex items-center gap-2">
         {onPageSizeChange && (
           <select
-            className={styles.select}
+            className={`${CONTROL_BASE_CLASS} w-auto`}
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
             aria-label="Items per page"
-            style={{ width: 'auto' }}
           >
             {pageSizeOptions.map((size) => (
               <option key={size} value={size}>

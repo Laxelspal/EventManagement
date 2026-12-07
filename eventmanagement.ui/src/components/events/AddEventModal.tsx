@@ -8,6 +8,7 @@ import {
   type Category,
   type CreateEventRequest,
   type EventDetails,
+  type UpdateEventRequest,
 } from '../../types/api.types'
 import {
   Alert,
@@ -15,12 +16,14 @@ import {
   InputField,
   Modal,
   SelectField,
+  Spinner,
   TextareaField,
   type SelectOption,
 } from '../ui'
 import {
+  fromEventDetails,
   INITIAL_EVENT_FORM_VALUES,
-  toCreateEventRequest,
+  toEventWriteRequest,
   validateEventForm,
   type EventFormErrors,
   type EventFormValues,
@@ -28,16 +31,23 @@ import {
 
 interface AddEventModalProps {
   open: boolean
+  eventId?: string | null
   onClose: () => void
-  onCreated: (created: EventDetails) => void
+  onSaved: (saved: EventDetails) => void
 }
 
-const STATUS_OPTIONS: SelectOption[] = [
+const CREATE_STATUS_OPTIONS: SelectOption[] = [
   { value: String(EventStatusValues.Draft), label: 'Draft' },
   { value: String(EventStatusValues.Published), label: 'Published' },
 ]
 
-export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) {
+const EDIT_STATUS_OPTIONS: SelectOption[] = [
+  ...CREATE_STATUS_OPTIONS,
+  { value: String(EventStatusValues.Completed), label: 'Completed' },
+]
+
+export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModalProps) {
+  const isEdit = Boolean(eventId)
   const { showToast } = useToast()
   const [values, setValues] = useState<EventFormValues>(INITIAL_EVENT_FORM_VALUES)
   const [errors, setErrors] = useState<EventFormErrors>({})
@@ -50,25 +60,45 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
   } = useApiRequest<Category[]>((signal) => categoriesService.getAll(false, signal))
 
   const {
+    loading: loadingEvent,
+    error: loadEventError,
+    execute: loadEventDetails,
+    reset: resetLoadEvent,
+  } = useApiRequest<EventDetails, [string]>((signal, id) =>
+    eventsService.getById(id, signal),
+  )
+
+  const {
     loading: submitting,
     error: submitError,
-    execute: createEvent,
-    reset: resetCreateRequest,
-  } = useApiRequest<EventDetails, [CreateEventRequest]>((signal, payload) =>
-    eventsService.create(payload, signal),
+    execute: saveEvent,
+    reset: resetSaveRequest,
+  } = useApiRequest<EventDetails, [CreateEventRequest & UpdateEventRequest, string | null]>(
+    (signal, payload, id) =>
+      id ? eventsService.update(id, payload, signal) : eventsService.create(payload, signal),
   )
 
   useEffect(() => {
-    if (open) {
-      void loadCategories()
+    if (!open) return
+
+    void loadCategories()
+
+    if (eventId) {
+      void loadEventDetails(eventId).then((details) => {
+        if (details) {
+          setValues(fromEventDetails(details))
+          setErrors({})
+        }
+      })
     }
-  }, [open, loadCategories])
+  }, [open, eventId, loadCategories, loadEventDetails])
 
   const resetForm = useCallback(() => {
     setValues(INITIAL_EVENT_FORM_VALUES)
     setErrors({})
-    resetCreateRequest()
-  }, [resetCreateRequest])
+    resetLoadEvent()
+    resetSaveRequest()
+  }, [resetLoadEvent, resetSaveRequest])
 
   const handleClose = useCallback(() => {
     if (submitting) return
@@ -92,18 +122,21 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const validationErrors = validateEventForm(values)
+    const validationErrors = validateEventForm(values, { isEdit })
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors)
       return
     }
 
-    const created = await createEvent(toCreateEventRequest(values))
-    if (created) {
-      showToast('Event created successfully.', 'success')
+    const saved = await saveEvent(toEventWriteRequest(values), eventId ?? null)
+    if (saved) {
+      showToast(
+        isEdit ? 'Event updated successfully.' : 'Event created successfully.',
+        'success',
+      )
       resetForm()
       onClose()
-      onCreated(created)
+      onSaved(saved)
     }
   }
 
@@ -114,10 +147,13 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
       label: c.name ?? 'Unnamed Category',
     }))
 
+  const statusOptions = isEdit ? EDIT_STATUS_OPTIONS : CREATE_STATUS_OPTIONS
+  const isFormBlocked = loadingEvent || Boolean(loadEventError)
+
   return (
     <Modal
       open={open}
-      title="Add Event"
+      title={isEdit ? 'Edit Event' : 'Add Event'}
       onClose={handleClose}
       size="lg"
       closeDisabled={submitting}
@@ -126,14 +162,20 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
           type="submit"
           form="add-event-form"
           variant="primary"
+          disabled={isFormBlocked}
           loading={submitting}
           loadingText="Saving..."
         >
-          Create Event
+          {isEdit ? 'Save Changes' : 'Create Event'}
         </Button>
       }
     >
-      <form id="add-event-form" onSubmit={handleSubmit} noValidate className="space-y-5">
+      {loadingEvent ? (
+        <Spinner centered size="lg" label="Loading event details..." />
+      ) : loadEventError ? (
+        <Alert variant="error">{`Failed to load event details: ${loadEventError}`}</Alert>
+      ) : (
+        <form id="add-event-form" onSubmit={handleSubmit} noValidate className="space-y-5">
         {submitError && <Alert variant="error">{submitError}</Alert>}
         {categoriesError && (
           <Alert variant="warning">{`Failed to load categories: ${categoriesError}`}</Alert>
@@ -169,7 +211,7 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
 
             <SelectField
               label="Status"
-              options={STATUS_OPTIONS}
+              options={statusOptions}
               value={values.status}
               onChange={(e) => handleFieldChange('status', e.target.value)}
               error={errors.status}
@@ -337,6 +379,7 @@ export function AddEventModal({ open, onClose, onCreated }: AddEventModalProps) 
           </div>
         </section>
       </form>
+      )}
     </Modal>
   )
 }

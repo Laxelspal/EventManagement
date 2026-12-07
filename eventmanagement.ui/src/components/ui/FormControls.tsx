@@ -4,7 +4,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
-import styles from './ui.module.css'
+import { CONTROL_BASE_CLASS } from './controlClasses'
 
 interface BaseFieldProps {
   label: string
@@ -29,20 +29,20 @@ export function InputField({
   const fieldId = id ?? generatedId
 
   return (
-    <div className={styles.field}>
-      <label htmlFor={fieldId} className={styles.fieldLabel}>
+    <div className="flex flex-col gap-1">
+      <label htmlFor={fieldId} className="text-[13px] font-medium text-slate-900">
         {label}
-        {required && <span className={styles.fieldRequired}>*</span>}
+        {required && <span className="ml-0.5 text-red-600">*</span>}
       </label>
       <input
         id={fieldId}
         required={required}
-        className={`${styles.input} ${error ? styles.inputError : ''} ${className}`}
+        className={`${CONTROL_BASE_CLASS} ${error ? 'border-red-600' : ''} ${className}`}
         aria-invalid={Boolean(error)}
         {...rest}
       />
-      {error && <span className={styles.fieldError}>{error}</span>}
-      {!error && hint && <span className={styles.fieldHint}>{hint}</span>}
+      {error && <span className="text-xs text-red-600">{error}</span>}
+      {!error && hint && <span className="text-xs text-slate-500">{hint}</span>}
     </div>
   )
 }
@@ -74,15 +74,15 @@ export function SelectField({
   const fieldId = id ?? generatedId
 
   return (
-    <div className={styles.field}>
-      <label htmlFor={fieldId} className={styles.fieldLabel}>
+    <div className="flex flex-col gap-1">
+      <label htmlFor={fieldId} className="text-[13px] font-medium text-slate-900">
         {label}
-        {required && <span className={styles.fieldRequired}>*</span>}
+        {required && <span className="ml-0.5 text-red-600">*</span>}
       </label>
       <select
         id={fieldId}
         required={required}
-        className={`${styles.select} ${error ? styles.inputError : ''} ${className}`}
+        className={`${CONTROL_BASE_CLASS} ${error ? 'border-red-600' : ''} ${className}`}
         aria-invalid={Boolean(error)}
         {...rest}
       >
@@ -93,8 +93,8 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {error && <span className={styles.fieldError}>{error}</span>}
-      {!error && hint && <span className={styles.fieldHint}>{hint}</span>}
+      {error && <span className="text-xs text-red-600">{error}</span>}
+      {!error && hint && <span className="text-xs text-slate-500">{hint}</span>}
     </div>
   )
 }
@@ -116,20 +116,20 @@ export function TextareaField({
   const fieldId = id ?? generatedId
 
   return (
-    <div className={styles.field}>
-      <label htmlFor={fieldId} className={styles.fieldLabel}>
+    <div className="flex flex-col gap-1">
+      <label htmlFor={fieldId} className="text-[13px] font-medium text-slate-900">
         {label}
-        {required && <span className={styles.fieldRequired}>*</span>}
+        {required && <span className="ml-0.5 text-red-600">*</span>}
       </label>
       <textarea
         id={fieldId}
         required={required}
-        className={`${styles.textarea} ${error ? styles.inputError : ''} ${className}`}
+        className={`${CONTROL_BASE_CLASS} ${error ? 'border-red-600' : ''} ${className}`}
         aria-invalid={Boolean(error)}
         {...rest}
       />
-      {error && <span className={styles.fieldError}>{error}</span>}
-      {!error && hint && <span className={styles.fieldHint}>{hint}</span>}
+      {error && <span className="text-xs text-red-600">{error}</span>}
+      {!error && hint && <span className="text-xs text-slate-500">{hint}</span>}
     </div>
   )
 }

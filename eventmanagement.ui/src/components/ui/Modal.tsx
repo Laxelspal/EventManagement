@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 import { Button } from './Button'
-import styles from './ui.module.css'
 
 interface ModalProps {
   open: boolean
@@ -38,7 +37,7 @@ export function Modal({
 
   return (
     <div
-      className={styles.modalBackdrop}
+      className="fixed inset-0 z-[900] flex items-center justify-center bg-slate-900/50 p-4"
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget && !closeDisabled) {
@@ -47,17 +46,19 @@ export function Modal({
       }}
     >
       <div
-        className={`${styles.modalDialog} ${size === 'lg' ? styles.modalDialogLg : ''}`}
+        className={`flex max-h-[calc(100vh-32px)] w-full flex-col overflow-hidden rounded-xl bg-white shadow-xl ${
+          size === 'lg' ? 'max-w-[720px]' : 'max-w-[520px]'
+        }`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
-        <div className={styles.modalHeader}>
-          <h2 className={styles.modalTitle}>{title}</h2>
+        <div className="flex items-center justify-between border-b border-slate-200 px-[18px] py-3.5">
+          <h2 className="m-0 text-base font-semibold text-slate-900">{title}</h2>
           <Button
             variant="ghost"
             size="sm"
-            className={styles.modalCloseButton}
+            className="px-2 py-1 text-xl leading-none"
             onClick={onClose}
             disabled={closeDisabled}
             aria-label="Close modal"
@@ -65,8 +66,12 @@ export function Modal({
             ×
           </Button>
         </div>
-        <div className={styles.modalBody}>{children}</div>
-        {footer && <div className={styles.modalFooter}>{footer}</div>}
+        <div className="overflow-y-auto p-[18px]">{children}</div>
+        {footer && (
+          <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-100 px-[18px] py-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   )
