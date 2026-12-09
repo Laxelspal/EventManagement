@@ -7,10 +7,12 @@ import {
 import {
   canCancelEvent,
   canChangeEventStatus,
+  canCheckInEventAttendees,
   canCreateEvent,
   canDeleteEvent,
   canEditEvent,
   canManageEvent,
+  canViewEventAttendees,
   getAvailableStatusTransitions,
 } from './eventPermissions'
 
@@ -119,5 +121,38 @@ describe('eventPermissions', () => {
     expect(canCancelEvent(organizerA, otherOrgEvent)).toBe(false)
     expect(canCancelEvent(admin, otherOrgEvent)).toBe(true)
     expect(canCancelEvent(attendee, publishedEvent)).toBe(false)
+  })
+
+  it('controls viewing attendees and checking in by role, ownership, and event status', () => {
+    const publishedEvent = {
+      id: '99999999-9999-9999-9999-999999999999',
+      organizerId: ORGANIZER_A_ID,
+      status: EventStatusValues.Published,
+    }
+    const cancelledEvent = {
+      ...publishedEvent,
+      status: EventStatusValues.Cancelled,
+    }
+    const completedEvent = {
+      ...publishedEvent,
+      status: EventStatusValues.Completed,
+    }
+    const otherOrgEvent = { ...publishedEvent, organizerId: ORGANIZER_B_ID }
+
+    expect(canViewEventAttendees(null, publishedEvent)).toBe(false)
+    expect(canViewEventAttendees(attendee, publishedEvent)).toBe(false)
+    expect(canViewEventAttendees(organizerA, otherOrgEvent)).toBe(false)
+    expect(canViewEventAttendees(organizerA, publishedEvent)).toBe(true)
+    expect(canViewEventAttendees(organizerA, cancelledEvent)).toBe(true)
+    expect(canViewEventAttendees(organizerA, completedEvent)).toBe(true)
+    expect(canViewEventAttendees(admin, otherOrgEvent)).toBe(true)
+
+    expect(canCheckInEventAttendees(attendee, publishedEvent)).toBe(false)
+    expect(canCheckInEventAttendees(organizerA, otherOrgEvent)).toBe(false)
+    expect(canCheckInEventAttendees(organizerA, publishedEvent)).toBe(true)
+    expect(canCheckInEventAttendees(organizerA, completedEvent)).toBe(true)
+    expect(canCheckInEventAttendees(organizerA, cancelledEvent)).toBe(false)
+    expect(canCheckInEventAttendees(admin, cancelledEvent)).toBe(false)
+    expect(canCheckInEventAttendees(admin, otherOrgEvent)).toBe(true)
   })
 })

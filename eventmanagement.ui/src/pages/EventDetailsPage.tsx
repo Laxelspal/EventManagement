@@ -11,6 +11,7 @@ import {
   canChangeEventStatus,
   canDeleteEvent,
   canEditEvent,
+  canViewEventAttendees,
 } from '../components/events/eventPermissions'
 import {
   PaymentModal,
@@ -284,12 +285,17 @@ export function EventDetailsPage() {
     organizerId: event.organizer?.id,
     status: event.status,
   }
+  const allowViewAttendees = canViewEventAttendees(activeUser, manageableEvent)
   const allowEdit = canEditEvent(activeUser, manageableEvent)
   const allowChangeStatus = canChangeEventStatus(activeUser, manageableEvent)
   const allowCancel = canCancelEvent(activeUser, manageableEvent)
   const allowDelete = canDeleteEvent(activeUser, manageableEvent)
   const hasManagementActions =
-    allowEdit || allowChangeStatus || allowCancel || allowDelete
+    allowViewAttendees ||
+    allowEdit ||
+    allowChangeStatus ||
+    allowCancel ||
+    allowDelete
 
   const handleRegisterClick = async () => {
     if (!canRegister || registering || !event.id) return
@@ -402,6 +408,15 @@ export function EventDetailsPage() {
             role="group"
             aria-label="Event management actions"
           >
+            {allowViewAttendees && event.id && (
+              <Link
+                to={`/events/${event.id}/attendees`}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-medium text-blue-700 shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-100 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Icon name="users" size={15} />
+                Attendees &amp; Check-In
+              </Link>
+            )}
             {allowEdit && (
               <Button
                 variant="secondary"

@@ -99,6 +99,14 @@ export const SimulatedPaymentOutcomeValues = {
 export type SimulatedPaymentOutcome =
   (typeof SimulatedPaymentOutcomeValues)[keyof typeof SimulatedPaymentOutcomeValues]
 
+export const AttendanceStatusValues = {
+  CheckedIn: 1,
+  CheckedOut: 2,
+} as const
+
+export type AttendanceStatus =
+  (typeof AttendanceStatusValues)[keyof typeof AttendanceStatusValues]
+
 // Categories
 export type Category = Schemas['CategoryDto']
 export type CreateCategoryRequest = Schemas['CreateCategoryRequest']
@@ -234,4 +242,51 @@ export interface PaymentQueryParams {
   Method?: PaymentMethod
   FromDateUtc?: string
   ToDateUtc?: string
+}
+
+// Attendance
+export interface AttendanceItem {
+  id: string
+  registrationId: string
+  eventId: string
+  eventTitle: string
+  userId: string
+  attendeeFullName: string
+  attendeeEmail: string
+  ticketCode: string
+  registrationStatus: RegistrationStatus
+  status: AttendanceStatus
+  checkedInAtUtc: string
+  checkedOutAtUtc?: string | null
+  checkedInByUserId?: string | null
+  checkedInByName?: string | null
+  notes?: string | null
+}
+
+export interface CheckInAttendanceRequest {
+  eventId: string
+  registrationId?: string | null
+  ticketCode?: string | null
+  notes?: string | null
+}
+
+export interface CheckOutAttendanceRequest {
+  eventId: string
+  registrationId?: string | null
+  ticketCode?: string | null
+  notes?: string | null
+}
+
+export interface PagedAttendanceList {
+  totalCount?: number | string
+  items?: AttendanceItem[]
+}
+
+export interface AttendanceQueryParams {
+  Search?: string
+  SortBy?: string
+  IsDescending?: boolean
+  Skip?: number | string
+  Take?: number | string
+  Status?: AttendanceStatus
 }

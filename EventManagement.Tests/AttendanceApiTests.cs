@@ -196,6 +196,73 @@ public sealed class AttendanceApiTests
         Assert.Equal(reg2.Id, searched.Items[0].RegistrationId);
     }
 
+    [Fact]
+    public async Task CheckOut_Enforces_Auth_Requires_Prior_CheckIn_Updates_Timestamp_And_Prevents_Duplicate_CheckOut()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var ownerClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var otherOrganizerClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerBId);
+        using var attendeeClient = factory.CreateClientAs(UserRole.Attendee, factory.AttendeeId);
+        using var guestClient = factory.CreateClientAs(null);
+
+        var category = await CreateCategoryAsync(adminClient, "CheckOut Flow");
+        var ev = await CreateEventAsync(ownerClient, category.Id, "Summit CheckOut", ticketPrice: 0m);
+        var reg = await RegisterAsync(attendeeClient, ev.Id);
+
+        var checkOutReq = new CheckOutAttendanceRequest
+        {
+            EventId = ev.Id,
+            RegistrationId = reg.Id,
+            Notes = "Checked out at exit gate"
+        };
+
+        // Auth checks: Guest -> 401, Attendee -> 403, non-owning Organizer -> 403
+        Assert.Equal(HttpStatusCode.Unauthorized, (await guestClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherOrganizerClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq)).StatusCode);
+
+        // Cannot check out before checking in -> 409 Conflict
+        var beforeCheckInResp = await ownerClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq);
+        Assert.Equal(HttpStatusCode.Conflict, beforeCheckInResp.StatusCode);
+
+        // Check in first
+        var checkInResp = await ownerClient.PostAsJsonAsync("/api/attendance/check-in", new CheckInAttendanceRequest
+        {
+            EventId = ev.Id,
+            RegistrationId = reg.Id,
+            Notes = "Initial check-in"
+        });
+        Assert.Equal(HttpStatusCode.Created, checkInResp.StatusCode);
+
+        // Check out -> 200 OK
+        var before = DateTime.UtcNow.AddSeconds(-5);
+        var checkOutResp = await ownerClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq);
+        var after = DateTime.UtcNow.AddSeconds(5);
+
+        Assert.Equal(HttpStatusCode.OK, checkOutResp.StatusCode);
+        var envelope = await checkOutResp.Content.ReadFromJsonAsync<ApiResponse<AttendanceDto>>();
+        Assert.True(envelope!.Success);
+        Assert.NotNull(envelope.Data);
+        Assert.Equal(AttendanceStatus.CheckedOut, envelope.Data!.Status);
+        Assert.NotNull(envelope.Data.CheckedOutAtUtc);
+        Assert.InRange(envelope.Data.CheckedOutAtUtc!.Value, before, after);
+        Assert.Equal("Checked out at exit gate", envelope.Data.Notes);
+
+        // Duplicate check-out -> 409 Conflict
+        var duplicateCheckOutResp = await adminClient.PostAsJsonAsync("/api/attendance/check-out", checkOutReq);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateCheckOutResp.StatusCode);
+
+        // Filter attendance list by Status=CheckedOut
+        var filteredResp = await ownerClient.GetAsync($"/api/events/{ev.Id}/attendance?status={(int)AttendanceStatus.CheckedOut}");
+        Assert.Equal(HttpStatusCode.OK, filteredResp.StatusCode);
+        var filtered = (await filteredResp.Content.ReadFromJsonAsync<ApiResponse<PagedResultDto<AttendanceDto>>>())!.Data!;
+        Assert.Equal(1, filtered.TotalCount);
+        Assert.Equal(AttendanceStatus.CheckedOut, filtered.Items[0].Status);
+    }
+
     private static async Task<CategoryDto> CreateCategoryAsync(HttpClient adminClient, string name)
     {
         var resp = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest

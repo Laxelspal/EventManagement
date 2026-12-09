@@ -93,3 +93,21 @@ export function canDeleteEvent(
 ): boolean {
   return Boolean(event.id) && canManageEvent(user, event.organizerId)
 }
+
+export function canViewEventAttendees(
+  user: UserSummary | null | undefined,
+  event: Pick<EventListItem, 'id' | 'organizerId'>,
+): boolean {
+  return Boolean(event.id) && canManageEvent(user, event.organizerId)
+}
+
+export function canCheckInEventAttendees(
+  user: UserSummary | null | undefined,
+  event: ManageableEvent,
+): boolean {
+  if (!canViewEventAttendees(user, event)) {
+    return false
+  }
+
+  return event.status !== EventStatusValues.Cancelled
+}

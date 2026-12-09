@@ -10,6 +10,10 @@ public interface IAttendanceService
         CheckInAttendanceRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<ServiceResult<AttendanceDto>> CheckOutAsync(
+        CheckOutAttendanceRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<ServiceResult<PagedResultDto<AttendanceDto>>> GetEventAttendanceAsync(
         Guid eventId,
         AttendanceQueryParameters query,

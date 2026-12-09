@@ -25,6 +25,12 @@ public sealed class AttendanceController : ApiControllerBase
         CancellationToken cancellationToken = default)
         => FromResult(await _attendanceService.CheckInAsync(request, cancellationToken));
 
+    [HttpPost("check-out")]
+    public async Task<ActionResult<ApiResponse<AttendanceDto>>> CheckOut(
+        [FromBody] CheckOutAttendanceRequest request,
+        CancellationToken cancellationToken = default)
+        => FromResult(await _attendanceService.CheckOutAsync(request, cancellationToken));
+
     [HttpGet("/api/events/{id:guid}/attendance")]
     public async Task<ActionResult<ApiResponse<PagedResultDto<AttendanceDto>>>> GetEventAttendance(
         Guid id,

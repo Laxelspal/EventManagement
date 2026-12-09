@@ -1,6 +1,7 @@
 import {
   useId,
   type InputHTMLAttributes,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
@@ -14,7 +15,9 @@ interface BaseFieldProps {
 
 export interface InputFieldProps
   extends BaseFieldProps,
-    InputHTMLAttributes<HTMLInputElement> {}
+    InputHTMLAttributes<HTMLInputElement> {
+  ref?: Ref<HTMLInputElement>
+}
 
 export function InputField({
   label,

@@ -591,4 +591,55 @@ describe('EventDetailsPage management actions', () => {
       ),
     ).toBeInTheDocument()
   })
+
+  it('shows Attendees & Check-In link for Admin and owning Organizer, and hides it for Attendee and non-owning Organizer', async () => {
+    vi.mocked(eventsService.getById).mockResolvedValue(buildEvent())
+
+    const { unmount: unmountOrganizer } = renderEventDetailsPage({
+      authenticated: true,
+      role: UserRoleValues.Organizer,
+      userId: ORGANIZER_ID,
+    })
+
+    const organizerLink = await screen.findByRole('link', {
+      name: /Attendees & Check-In/i,
+    })
+    expect(organizerLink).toHaveAttribute('href', `/events/${EVENT_ID}/attendees`)
+    unmountOrganizer()
+
+    const { unmount: unmountAdmin } = renderEventDetailsPage({
+      authenticated: true,
+      role: UserRoleValues.Admin,
+      userId: ADMIN_ID,
+    })
+
+    const adminLink = await screen.findByRole('link', {
+      name: /Attendees & Check-In/i,
+    })
+    expect(adminLink).toHaveAttribute('href', `/events/${EVENT_ID}/attendees`)
+    unmountAdmin()
+
+    const { unmount: unmountOtherOrg } = renderEventDetailsPage({
+      authenticated: true,
+      role: UserRoleValues.Organizer,
+      userId: OTHER_ORGANIZER_ID,
+    })
+
+    expect(await screen.findByText('React Architecture Summit')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /Attendees & Check-In/i }),
+    ).not.toBeInTheDocument()
+    unmountOtherOrg()
+
+    renderEventDetailsPage({
+      authenticated: true,
+      role: UserRoleValues.Attendee,
+      userId: USER_ID,
+    })
+
+    expect(await screen.findByText('React Architecture Summit')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /Attendees & Check-In/i }),
+    ).not.toBeInTheDocument()
+  })
 })

@@ -35,6 +35,9 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
             ["checkedinat"] = (q, desc) => desc
                 ? q.OrderByDescending(a => a.CheckedInAtUtc)
                 : q.OrderBy(a => a.CheckedInAtUtc),
+            ["checkedoutat"] = (q, desc) => desc
+                ? q.OrderByDescending(a => a.CheckedOutAtUtc)
+                : q.OrderBy(a => a.CheckedOutAtUtc),
             ["attendeename"] = (q, desc) => desc
                 ? q.OrderByDescending(a => a.Registration.User.FullName)
                 : q.OrderBy(a => a.Registration.User.FullName),
@@ -54,6 +57,9 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
 
     public Task<bool> ExistsByRegistrationIdAsync(Guid registrationId, CancellationToken cancellationToken = default)
         => DbSet.AsNoTracking().AnyAsync(a => a.RegistrationId == registrationId, cancellationToken);
+
+    public Task<Attendance?> GetByRegistrationIdAsync(Guid registrationId, CancellationToken cancellationToken = default)
+        => DbSet.FirstOrDefaultAsync(a => a.RegistrationId == registrationId, cancellationToken);
 
     public Task<AttendanceDto?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => DbSet.AsNoTracking().Where(a => a.Id == id).Select(ToDto).FirstOrDefaultAsync(cancellationToken);
