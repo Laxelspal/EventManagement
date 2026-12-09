@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { DEFAULT_EVENT_IMAGE } from '../assets/defaultImages'
 import { LoginModal } from '../components/auth/LoginModal'
 import { RegisterModal } from '../components/auth/RegisterModal'
 import { AddEventModal } from '../components/events/AddEventModal'
@@ -26,7 +27,11 @@ import { useAuth } from '../hooks/useAuth'
 import { clearEventsInfiniteCache } from '../hooks/useInfiniteEvents'
 import { useToast } from '../hooks/useToast'
 import { toApiError } from '../services/api/apiClient'
-import { eventsService, resolveEventImageUrl } from '../services/events.service'
+import {
+  eventsService,
+  hasEventOnlineUrl,
+  resolveEventImageUrl,
+} from '../services/events.service'
 import { registrationsService } from '../services/registrations.service'
 import {
   EventStatusValues,
@@ -102,6 +107,9 @@ function formatPrice(price?: number | string, currency?: string): string {
   return `${currency ?? 'USD'} ${numeric.toFixed(2)}`
 }
 
+const TEXT_ACTION_CLASS =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-sm font-medium shadow-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+
 function BackToEventsLink() {
   return (
     <Link
@@ -141,6 +149,7 @@ export function EventDetailsPage() {
   const [statusModalOpen, setStatusModalOpen] = useState(false)
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [failedCoverUrls, setFailedCoverUrls] = useState<string[]>([])
 
   const isValidId = Boolean(id && GUID_REGEX.test(id))
   const requestKey = `${id ?? ''}:${user?.id ?? 'anon'}:${reloadKey}`
@@ -277,7 +286,22 @@ export function EventDetailsPage() {
     .filter(Boolean)
     .join(', ')
 
-  const coverImageSrc = resolveEventImageUrl(event.imageUrl)
+  const uploadedCoverSrc = resolveEventImageUrl(event.imageUrl)
+  const defaultCoverSrc = hasEventOnlineUrl(event) ? DEFAULT_EVENT_IMAGE : null
+  const coverImageSrc =
+    uploadedCoverSrc && !failedCoverUrls.includes(uploadedCoverSrc)
+      ? uploadedCoverSrc
+      : defaultCoverSrc && !failedCoverUrls.includes(defaultCoverSrc)
+        ? defaultCoverSrc
+        : null
+  const coverPlaceholderLetter =
+    (event.title?.trim() || 'E').charAt(0).toUpperCase() || 'E'
+
+  const handleCoverImageError = (failedSrc: string) => {
+    setFailedCoverUrls((prev) =>
+      prev.includes(failedSrc) ? prev : [...prev, failedSrc],
+    )
+  }
 
   const activeUser = isAuthenticated ? user : null
   const manageableEvent = {
@@ -404,60 +428,53 @@ export function EventDetailsPage() {
         </h1>
         {hasManagementActions && (
           <div
-            className="flex flex-wrap items-center gap-2.5"
+            className="flex flex-wrap items-center gap-1.5"
             role="group"
             aria-label="Event management actions"
           >
             {allowViewAttendees && event.id && (
               <Link
                 to={`/events/${event.id}/attendees`}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-medium text-blue-700 shadow-xs transition-colors hover:border-blue-300 hover:bg-blue-100 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className={`${TEXT_ACTION_CLASS} text-primary hover:bg-primary-soft/60 hover:no-underline`}
               >
-                <Icon name="users" size={15} />
                 Attendees &amp; Check-In
               </Link>
             )}
             {allowEdit && (
-              <Button
-                variant="secondary"
-                size="md"
-                className="border-slate-300 bg-white text-slate-700 shadow-xs hover:enabled:border-slate-400 hover:enabled:bg-slate-50"
+              <button
+                type="button"
+                className={`${TEXT_ACTION_CLASS} text-slate-700 hover:bg-slate-100 hover:text-slate-900`}
                 onClick={() => setEditModalOpen(true)}
               >
-                <Icon name="edit" size={15} />
                 Edit
-              </Button>
+              </button>
             )}
             {allowChangeStatus && (
-              <Button
-                variant="secondary"
-                size="md"
-                className="border-slate-300 bg-white text-slate-700 shadow-xs hover:enabled:border-slate-400 hover:enabled:bg-slate-50"
+              <button
+                type="button"
+                className={`${TEXT_ACTION_CLASS} text-slate-700 hover:bg-slate-100 hover:text-slate-900`}
                 onClick={() => setStatusModalOpen(true)}
               >
                 Change Status
-              </Button>
+              </button>
             )}
             {allowCancel && (
-              <Button
-                variant="secondary"
-                size="md"
-                className="border-amber-300 bg-amber-50/70 text-amber-800 shadow-xs hover:enabled:bg-amber-100"
+              <button
+                type="button"
+                className={`${TEXT_ACTION_CLASS} text-amber-700 hover:bg-amber-50 hover:text-amber-800`}
                 onClick={() => setCancelModalOpen(true)}
               >
-                Cancel Event
-              </Button>
+                Cancel
+              </button>
             )}
             {allowDelete && (
-              <Button
-                variant="danger"
-                size="md"
-                className="shadow-xs"
+              <button
+                type="button"
+                className={`${TEXT_ACTION_CLASS} text-red-600 hover:bg-red-50 hover:text-red-700`}
                 onClick={() => setDeleteModalOpen(true)}
               >
-                <Icon name="trash" size={15} />
                 Delete
-              </Button>
+              </button>
             )}
           </div>
         )}
@@ -465,15 +482,28 @@ export function EventDetailsPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
         <div className="space-y-6 lg:col-span-2">
-          {coverImageSrc && (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+            {coverImageSrc ? (
               <img
                 src={coverImageSrc}
                 alt={event.title ?? 'Event cover'}
+                onError={() => handleCoverImageError(coverImageSrc)}
                 className="max-h-96 w-full object-cover"
               />
-            </div>
-          )}
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex h-56 w-full select-none flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-blue-50/70 text-slate-400 sm:h-64"
+              >
+                <span className="text-5xl font-semibold text-slate-400">
+                  {coverPlaceholderLetter}
+                </span>
+                <span className="text-xs font-medium text-slate-400">
+                  No event image available
+                </span>
+              </div>
+            )}
+          </div>
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7">
             <h2 className="mb-4 text-lg font-semibold text-slate-900">

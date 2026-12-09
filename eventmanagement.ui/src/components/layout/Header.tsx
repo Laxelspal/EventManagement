@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { DEFAULT_USER_IMAGE } from '../../assets/defaultImages'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import { UserRoleValues } from '../../types/api.types'
@@ -111,6 +112,7 @@ export function Header() {
   >({})
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [registerModalOpen, setRegisterModalOpen] = useState(false)
+  const [failedAvatarSrc, setFailedAvatarSrc] = useState<string | null>(null)
 
   const headerRef = useRef<HTMLElement>(null)
   const mobileToggleRef = useRef<HTMLButtonElement>(null)
@@ -347,6 +349,8 @@ export function Header() {
 
   const displayName = user?.fullName ?? user?.email ?? ''
   const initials = getUserInitials(user?.fullName, user?.email)
+  const avatarSrc = user?.profileImageUrl?.trim() || DEFAULT_USER_IMAGE
+  const showAvatarPhoto = Boolean(avatarSrc && failedAvatarSrc !== avatarSrc)
 
   return (
     <header
@@ -466,12 +470,22 @@ export function Header() {
                 aria-label={`Profile: ${displayName}`}
                 className={`inline-flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-slate-600 no-underline transition-colors hover:text-blue-600 hover:no-underline ${FOCUS_OUTLINE_CLASS}`}
               >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-blue-50 text-xs font-semibold text-blue-600"
-                >
-                  {initials}
-                </span>
+                {showAvatarPhoto ? (
+                  <img
+                    src={avatarSrc}
+                    alt=""
+                    aria-hidden="true"
+                    onError={() => setFailedAvatarSrc(avatarSrc)}
+                    className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-blue-50 text-xs font-semibold text-blue-600"
+                  >
+                    {initials}
+                  </span>
+                )}
                 <span className="hidden text-[13px] font-medium min-[820px]:inline">
                   {displayName}
                 </span>

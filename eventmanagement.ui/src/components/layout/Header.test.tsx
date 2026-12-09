@@ -115,7 +115,10 @@ describe('Header navigation and accessibility', () => {
       role: UserRoleValues.Organizer,
       fullName: 'Jane Organizer',
     })
-    expect(screen.getByText('JO')).toBeInTheDocument()
+    const organizerProfileLink = screen.getByRole('link', {
+      name: 'Profile: Jane Organizer',
+    })
+    expect(organizerProfileLink.querySelector('img')).not.toBeNull()
     expect(screen.getByText('Jane Organizer')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument()
@@ -132,7 +135,10 @@ describe('Header navigation and accessibility', () => {
 
     // Admin: Explore + Account + Admin
     renderHeader({ role: UserRoleValues.Admin, fullName: 'System Admin' })
-    expect(screen.getByText('SA')).toBeInTheDocument()
+    const adminProfileLink = screen.getByRole('link', {
+      name: 'Profile: System Admin',
+    })
+    expect(adminProfileLink.querySelector('img')).not.toBeNull()
     expect(screen.getByText('System Admin')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Admin' }))

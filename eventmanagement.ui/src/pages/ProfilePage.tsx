@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { DEFAULT_USER_IMAGE } from '../assets/defaultImages'
 import {
   hasProfileChanges,
   toProfileFormValues,
@@ -78,6 +79,7 @@ export function ProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [resolvedKey, setResolvedKey] = useState<string | null>(null)
+  const [failedPhotoSrc, setFailedPhotoSrc] = useState<string | null>(null)
 
   const userId = user?.id ?? null
   const requestKey = `${userId ?? 'none'}:${reloadKey}`
@@ -201,18 +203,37 @@ export function ProfilePage() {
     }
   }
 
+  const profilePhotoSrc =
+    profile.profileImageUrl?.trim() || DEFAULT_USER_IMAGE
+  const showProfilePhoto = Boolean(
+    profilePhotoSrc && failedPhotoSrc !== profilePhotoSrc,
+  )
+
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <div
         className={`flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between ${PROFILE_CARD_CLASS}`}
       >
         <div className="flex items-center gap-4">
-          <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-lg font-semibold tracking-tight text-primary ring-1 ring-inset ring-primary/15 dark:bg-primary-soft-dark dark:text-primary-dark dark:ring-primary-dark/25"
-            aria-hidden="true"
-          >
-            {getInitials(profile.fullName, profile.email)}
-          </div>
+          {showProfilePhoto ? (
+            <img
+              src={profilePhotoSrc}
+              alt={
+                profile.fullName
+                  ? `${profile.fullName} profile photo`
+                  : 'User profile photo'
+              }
+              onError={() => setFailedPhotoSrc(profilePhotoSrc)}
+              className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-inset ring-line dark:ring-line-dark"
+            />
+          ) : (
+            <div
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-lg font-semibold tracking-tight text-primary ring-1 ring-inset ring-primary/15 dark:bg-primary-soft-dark dark:text-primary-dark dark:ring-primary-dark/25"
+              aria-hidden="true"
+            >
+              {getInitials(profile.fullName, profile.email)}
+            </div>
+          )}
           <div className="min-w-0 space-y-0.5">
             <h1 className="truncate text-xl font-semibold tracking-tight text-ink dark:text-ink-dark sm:text-2xl">
               {profile.fullName || 'Unnamed User'}

@@ -1,3 +1,4 @@
+import { DEFAULT_EVENT_IMAGE } from '../assets/defaultImages'
 import { env } from '../config/env'
 import type {
   CreateEventRequest,
@@ -20,6 +21,28 @@ export function resolveEventImageUrl(imageUrl?: string | null): string | null {
   }
   const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`
   return `${env.apiBaseUrl}${normalizedPath}`
+}
+
+export function hasEventOnlineUrl(event: {
+  isOnline?: boolean | null
+  onlineUrl?: string | null
+}): boolean {
+  return Boolean(event.onlineUrl?.trim()) || Boolean(event.isOnline)
+}
+
+export function resolveEventDisplayImage(event: {
+  imageUrl?: string | null
+  isOnline?: boolean | null
+  onlineUrl?: string | null
+}): string | null {
+  const uploadedUrl = resolveEventImageUrl(event.imageUrl)
+  if (uploadedUrl) {
+    return uploadedUrl
+  }
+  if (hasEventOnlineUrl(event)) {
+    return DEFAULT_EVENT_IMAGE
+  }
+  return null
 }
 
 export const eventsService = {

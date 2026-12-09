@@ -522,7 +522,7 @@ describe('EventDetailsPage management actions', () => {
       showToast,
     })
 
-    await user.click(await screen.findByRole('button', { name: 'Cancel Event' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Cancel Event' })
     await user.click(within(dialog).getByRole('button', { name: 'Confirm Cancel' }))
@@ -534,7 +534,7 @@ describe('EventDetailsPage management actions', () => {
     expect(await screen.findByText('Cancelled')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Change Status' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cancel Event' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
   })
 
@@ -641,5 +641,43 @@ describe('EventDetailsPage management actions', () => {
     expect(
       screen.queryByRole('link', { name: /Attendees & Check-In/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('displays default event image for events with an online URL and no uploaded image, and shows fallback when neither exists', async () => {
+    vi.mocked(eventsService.getById).mockResolvedValueOnce(
+      buildEvent({
+        isOnline: true,
+        onlineUrl: 'https://meet.example.com/summit',
+        imageUrl: null,
+      }),
+    )
+
+    const { unmount } = renderEventDetailsPage({
+      authenticated: false,
+    })
+
+    const coverImg = await screen.findByRole('img', {
+      name: 'React Architecture Summit',
+    })
+    expect(coverImg.getAttribute('src')).toContain('default-event')
+    unmount()
+
+    vi.mocked(eventsService.getById).mockResolvedValueOnce(
+      buildEvent({
+        isOnline: false,
+        onlineUrl: null,
+        imageUrl: null,
+      }),
+    )
+
+    renderEventDetailsPage({
+      authenticated: false,
+    })
+
+    expect(await screen.findByText('React Architecture Summit')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('img', { name: 'React Architecture Summit' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('No event image available')).toBeInTheDocument()
   })
 })

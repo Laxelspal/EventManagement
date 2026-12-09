@@ -13,7 +13,9 @@ export interface ApiResponse<T> {
 export type LoginRequest = Schemas['LoginRequest']
 export type RegisterRequest = Schemas['RegisterRequest']
 export type AuthResponse = Schemas['AuthResponse']
-export type UserSummary = Schemas['UserSummaryDto']
+export type UserSummary = Schemas['UserSummaryDto'] & {
+  profileImageUrl?: string | null
+}
 export type UserRole = Schemas['UserRole']
 
 export interface UserDetails extends UserSummary {

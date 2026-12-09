@@ -1,6 +1,10 @@
 import { memo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { resolveEventImageUrl } from '../../services/events.service'
+import { DEFAULT_EVENT_IMAGE } from '../../assets/defaultImages'
+import {
+  hasEventOnlineUrl,
+  resolveEventImageUrl,
+} from '../../services/events.service'
 import { EventStatusValues, type EventListItem } from '../../types/api.types'
 
 const STATUS_BADGES: Record<number, { label: string; className: string }> = {
@@ -53,17 +57,31 @@ interface EventCardProps {
 }
 
 export const EventCard = memo(function EventCard({ event }: EventCardProps) {
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null)
+  const [failedUrls, setFailedUrls] = useState<string[]>([])
 
   const title = event.title?.trim() || 'Untitled Event'
-  const imageSrc = resolveEventImageUrl(event.imageUrl)
-  const showImage = Boolean(imageSrc && failedImageUrl !== imageSrc)
+  const uploadedSrc = resolveEventImageUrl(event.imageUrl)
+  const defaultSrc = hasEventOnlineUrl(event) ? DEFAULT_EVENT_IMAGE : null
+
+  const candidateSrc =
+    uploadedSrc && !failedUrls.includes(uploadedSrc)
+      ? uploadedSrc
+      : defaultSrc && !failedUrls.includes(defaultSrc)
+        ? defaultSrc
+        : null
+
   const statusBadge =
     STATUS_BADGES[event.status ?? EventStatusValues.Draft] ??
     STATUS_BADGES[EventStatusValues.Draft]
   const placeholderLetter = title.charAt(0).toUpperCase() || 'E'
   const secondaryText = getSecondaryText(event)
   const detailPath = event.id ? `/events/${event.id}` : '/events'
+
+  const handleImageError = (failedSrc: string) => {
+    setFailedUrls((prev) =>
+      prev.includes(failedSrc) ? prev : [...prev, failedSrc],
+    )
+  }
 
   return (
     <article className="h-full">
@@ -72,20 +90,25 @@ export const EventCard = memo(function EventCard({ event }: EventCardProps) {
         className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 no-underline transition duration-200 hover:-translate-y-[3px] hover:no-underline hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
         <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
-          {showImage && imageSrc ? (
+          {candidateSrc ? (
             <img
-              src={imageSrc}
+              src={candidateSrc}
               alt={title}
               loading="lazy"
-              onError={() => setFailedImageUrl(imageSrc)}
+              onError={() => handleImageError(candidateSrc)}
               className="h-full w-full object-cover"
             />
           ) : (
             <div
               aria-hidden="true"
-              className="flex h-full w-full select-none items-center justify-center bg-slate-100 text-4xl font-semibold text-slate-400"
+              className="flex h-full w-full select-none flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-100 to-blue-50/70 text-slate-400"
             >
-              {placeholderLetter}
+              <span className="text-4xl font-semibold text-slate-400">
+                {placeholderLetter}
+              </span>
+              <span className="text-xs font-medium text-slate-400">
+                No event image
+              </span>
             </div>
           )}
 
