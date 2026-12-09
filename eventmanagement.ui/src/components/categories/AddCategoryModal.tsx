@@ -7,7 +7,7 @@ import type {
   CreateCategoryRequest,
   UpdateCategoryRequest,
 } from '../../types/api.types'
-import { Alert, Button, InputField, Modal, Spinner, TextareaField } from '../ui'
+import { Alert, InputField, Modal, Spinner, TextareaField } from '../ui'
 import {
   fromCategory,
   INITIAL_CATEGORY_FORM_VALUES,
@@ -128,24 +128,12 @@ export function AddCategoryModal({
       open={open}
       title={isEdit ? 'Edit Category' : 'Add Category'}
       onClose={handleClose}
-      closeDisabled={submitting}
-      footer={
-        <>
-          <Button variant="secondary" onClick={handleClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="add-category-form"
-            variant="primary"
-            disabled={isFormBlocked}
-            loading={submitting}
-            loadingText="Saving..."
-          >
-            {isEdit ? 'Save Changes' : 'Create Category'}
-          </Button>
-        </>
-      }
+      cancelLabel="Cancel"
+      submitFormId="add-category-form"
+      submitLabel={isEdit ? 'Save Changes' : 'Create Category'}
+      submitDisabled={isFormBlocked}
+      submitLoading={submitting}
+      submitLoadingText="Saving..."
     >
       {loadingCategory ? (
         <Spinner centered size="lg" label="Loading category details..." />

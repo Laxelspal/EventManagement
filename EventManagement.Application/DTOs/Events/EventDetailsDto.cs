@@ -13,11 +13,16 @@ public sealed class EventDetailsDto
     public string? City { get; init; }
     public bool IsOnline { get; init; }
     public string? OnlineUrl { get; init; }
+    public string? ImageUrl { get; init; }
     public DateTime StartAtUtc { get; init; }
     public DateTime EndAtUtc { get; init; }
     public DateTime? RegistrationStartAtUtc { get; init; }
     public DateTime? RegistrationEndAtUtc { get; init; }
     public int Capacity { get; init; }
+    public int RegisteredCount { get; init; }
+    public int RemainingCapacity { get; init; }
+    public bool IsCurrentUserRegistered { get; init; }
+    public CurrentUserEventRegistrationDto? CurrentUserRegistration { get; init; }
     public decimal TicketPrice { get; init; }
     public string Currency { get; init; } = "USD";
     public EventStatus Status { get; init; }
@@ -26,6 +31,15 @@ public sealed class EventDetailsDto
 
     public EventCategoryDto Category { get; init; } = null!;
     public EventOrganizerDto Organizer { get; init; } = null!;
+}
+
+public sealed class CurrentUserEventRegistrationDto
+{
+    public Guid Id { get; init; }
+    public string TicketCode { get; init; } = string.Empty;
+    public decimal UnitPrice { get; init; }
+    public RegistrationStatus Status { get; init; }
+    public DateTime RegisteredAtUtc { get; init; }
 }
 
 public sealed class EventCategoryDto

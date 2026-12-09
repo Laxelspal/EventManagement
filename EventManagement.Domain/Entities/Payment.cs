@@ -16,6 +16,9 @@ public class Payment : BaseEntity
 
     public DateTime? PaidAtUtc { get; set; }
     public string? FailureReason { get; set; }
+    public DateTime? RefundedAtUtc { get; set; }
+    public string? RefundReason { get; set; }
+    public string? IdempotencyKey { get; set; }
 
     public Registration Registration { get; set; } = null!;
 }

@@ -1,4 +1,5 @@
 using EventManagement.Domain.Entities;
+using EventManagement.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -37,9 +38,25 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.FailureReason)
             .HasMaxLength(500);
 
+        builder.Property(p => p.RefundReason)
+            .HasMaxLength(500);
+
+        builder.Property(p => p.IdempotencyKey)
+            .HasMaxLength(100);
+
         builder.HasIndex(p => p.TransactionReference)
             .IsUnique()
             .HasFilter("[TransactionReference] IS NOT NULL AND [IsDeleted] = 0");
+
+        builder.HasIndex(p => p.RegistrationId)
+            .IsUnique()
+            .HasFilter($"[Status] = {(int)PaymentStatus.Succeeded} AND [IsDeleted] = 0")
+            .HasDatabaseName("IX_Payments_RegistrationId_Succeeded");
+
+        builder.HasIndex(p => new { p.RegistrationId, p.IdempotencyKey })
+            .IsUnique()
+            .HasFilter("[IdempotencyKey] IS NOT NULL AND [IsDeleted] = 0")
+            .HasDatabaseName("IX_Payments_RegistrationId_IdempotencyKey");
 
         builder.HasIndex(p => new { p.RegistrationId, p.Status });
 

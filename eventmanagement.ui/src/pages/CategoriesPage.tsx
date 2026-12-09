@@ -1,22 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AddCategoryModal } from '../components/categories/AddCategoryModal'
-import { Alert, Button, DataTable, Modal, type TableColumn } from '../components/ui'
+import {
+  Alert,
+  Badge,
+  Button,
+  DataTable,
+  Icon,
+  Modal,
+  Pagination,
+  type TableColumn,
+} from '../components/ui'
 import { useApiRequest } from '../hooks/useApiRequest'
 import { useToast } from '../hooks/useToast'
 import { categoriesService } from '../services/categories.service'
 import type { Category } from '../types/api.types'
 
-function formatDateTime(value?: string): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
-}
+type CategorySortKey = 'name' | 'description' | 'status'
 
 export function CategoriesPage() {
   const { showToast } = useToast()
   const [isFormModalOpen, setIsFormModalOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null)
+  const [sortBy, setSortBy] = useState<CategorySortKey>('name')
+  const [isDescending, setIsDescending] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   const {
     data: categories,
@@ -38,6 +47,64 @@ export function CategoriesPage() {
   useEffect(() => {
     void loadCategories()
   }, [loadCategories])
+
+  const sortedCategories = useMemo(() => {
+    const list = [...(categories ?? [])]
+    const direction = isDescending ? -1 : 1
+
+    list.sort((a, b) => {
+      if (sortBy === 'status') {
+        const aVal = a.isActive ? 1 : 0
+        const bVal = b.isActive ? 1 : 0
+        if (aVal !== bVal) return (aVal - bVal) * direction
+        return (a.name ?? '').localeCompare(b.name ?? '', undefined, {
+          sensitivity: 'base',
+        })
+      }
+
+      if (sortBy === 'description') {
+        const cmp = (a.description ?? '').localeCompare(
+          b.description ?? '',
+          undefined,
+          { sensitivity: 'base' },
+        )
+        return cmp * direction
+      }
+
+      return (
+        (a.name ?? '').localeCompare(b.name ?? '', undefined, {
+          sensitivity: 'base',
+        }) * direction
+      )
+    })
+
+    return list
+  }, [categories, sortBy, isDescending])
+
+  const totalCount = sortedCategories.length
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+  const currentPage = Math.min(page, totalPages)
+
+  const paginatedCategories = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize
+    return sortedCategories.slice(startIndex, startIndex + pageSize)
+  }, [sortedCategories, currentPage, pageSize])
+
+  const handleSortChange = (nextSortKey: string) => {
+    const key = nextSortKey as CategorySortKey
+    if (sortBy === key) {
+      setIsDescending((prev) => !prev)
+    } else {
+      setSortBy(key)
+      setIsDescending(false)
+    }
+    setPage(1)
+  }
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPageSize(nextSize)
+    setPage(1)
+  }
 
   const openAddModal = () => {
     setEditingCategoryId(null)
@@ -81,8 +148,9 @@ export function CategoriesPage() {
     {
       key: 'name',
       header: 'Category',
+      sortKey: 'name',
       render: (row) => (
-        <div>
+        <div className="space-y-0.5">
           <div className="font-medium text-slate-900">{row.name}</div>
           {row.slug && <div className="text-xs text-slate-500">{row.slug}</div>}
         </div>
@@ -91,6 +159,7 @@ export function CategoriesPage() {
     {
       key: 'description',
       header: 'Description',
+      sortKey: 'description',
       render: (row) => (
         <span className="text-slate-600">{row.description?.trim() || '—'}</span>
       ),
@@ -98,43 +167,42 @@ export function CategoriesPage() {
     {
       key: 'status',
       header: 'Status',
+      sortKey: 'status',
       render: (row) => (
-        <span
-          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            row.isActive
-              ? 'bg-emerald-50 text-emerald-700'
-              : 'bg-slate-100 text-slate-700'
-          }`}
+        <Badge
+          tone={row.isActive ? 'success' : 'muted'}
+          dot
+          className="whitespace-nowrap"
         >
           {row.isActive ? 'Active' : 'Inactive'}
-        </span>
+        </Badge>
       ),
-    },
-    {
-      key: 'createdAt',
-      header: 'Created',
-      render: (row) => formatDateTime(row.createdAt),
     },
     {
       key: 'actions',
       header: 'Actions',
       render: (row) => (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <Button
-            variant="secondary"
+            variant="icon"
             size="sm"
             disabled={!row.id}
             onClick={() => row.id && openEditModal(row.id)}
+            aria-label={`Edit ${row.name ?? 'category'}`}
+            title="Edit category"
           >
-            Edit
+            <Icon name="edit" size={15} />
           </Button>
           <Button
-            variant="danger"
+            variant="icon"
             size="sm"
             disabled={!row.id || deleting}
             onClick={() => openDeleteModal(row)}
+            aria-label={`Delete ${row.name ?? 'category'}`}
+            title="Delete category"
+            className="hover:enabled:border-red-200 hover:enabled:bg-red-50 hover:enabled:text-red-600"
           >
-            Delete
+            <Icon name="trash" size={15} />
           </Button>
         </div>
       ),
@@ -142,10 +210,12 @@ export function CategoriesPage() {
   ]
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Categories</h1>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Categories
+          </h1>
           <p className="text-sm text-slate-500">
             View existing event categories or create a new category.
           </p>
@@ -153,28 +223,49 @@ export function CategoriesPage() {
         <Button variant="primary" onClick={openAddModal}>
           + Add Category
         </Button>
-      </div>
+      </header>
 
       {error && (
-        <div className="space-y-2">
-          <Alert variant="error">{error}</Alert>
-          <Button variant="secondary" size="sm" onClick={() => void loadCategories()}>
-            Retry
-          </Button>
-        </div>
+        <Alert variant="error">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadCategories()}
+            >
+              Retry
+            </Button>
+          </div>
+        </Alert>
       )}
 
       <DataTable
         columns={columns}
-        rows={categories ?? []}
+        rows={paginatedCategories}
         getRowKey={(row) => row.id ?? row.slug ?? String(row.name)}
         loading={loading}
+        sortBy={sortBy}
+        isDescending={isDescending}
+        onSortChange={handleSortChange}
         emptyTitle="No categories found"
         emptyDescription="Get started by creating your first event category."
         emptyAction={
           <Button variant="primary" onClick={openAddModal}>
             Add Category
           </Button>
+        }
+        footer={
+          totalCount > 0 ? (
+            <Pagination
+              embedded
+              page={currentPage}
+              totalPages={totalPages}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={handlePageSizeChange}
+            />
+          ) : undefined
         }
       />
 
@@ -189,22 +280,12 @@ export function CategoriesPage() {
         open={Boolean(categoryToDelete)}
         title="Delete Category"
         onClose={closeDeleteModal}
-        closeDisabled={deleting}
-        footer={
-          <>
-            <Button variant="secondary" onClick={closeDeleteModal} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={handleConfirmDelete}
-              loading={deleting}
-              loadingText="Deleting..."
-            >
-              Delete
-            </Button>
-          </>
-        }
+        cancelLabel="Cancel"
+        submitLabel="Delete"
+        submitVariant="danger"
+        submitLoading={deleting}
+        submitLoadingText="Deleting..."
+        onSubmit={() => void handleConfirmDelete()}
       >
         <div className="space-y-3">
           {deleteError && <Alert variant="error">{deleteError}</Alert>}

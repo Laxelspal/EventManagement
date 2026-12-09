@@ -14,6 +14,7 @@ public sealed class RegistrationService : IRegistrationService
 
     private readonly IRegistrationRepository _registrationRepository;
     private readonly IEventRepository _eventRepository;
+    private readonly IPaymentService _paymentService;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
@@ -21,12 +22,14 @@ public sealed class RegistrationService : IRegistrationService
     public RegistrationService(
         IRegistrationRepository registrationRepository,
         IEventRepository eventRepository,
+        IPaymentService paymentService,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider)
     {
         _registrationRepository = registrationRepository;
         _eventRepository = eventRepository;
+        _paymentService = paymentService;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
@@ -102,7 +105,9 @@ public sealed class RegistrationService : IRegistrationService
                 UserId = userId,
                 TicketCode = ticketCode,
                 UnitPrice = existingEvent.TicketPrice,
-                Status = RegistrationStatus.Confirmed,
+                Status = existingEvent.TicketPrice == 0m
+                    ? RegistrationStatus.Confirmed
+                    : RegistrationStatus.Pending,
                 RegisteredAtUtc = utcNow
             };
 
@@ -177,34 +182,42 @@ public sealed class RegistrationService : IRegistrationService
             return ServiceResult<RegistrationDto>.Unauthorized("Authentication is required.");
         }
 
-        var registration = await _registrationRepository.GetByIdAsync(id, cancellationToken);
-        if (registration is null)
-        {
-            return ServiceResult<RegistrationDto>.NotFound($"Registration '{id}' was not found.");
-        }
-
         var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
-        if (registration.UserId != currentUserId && !isAdmin)
+
+        return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            return ServiceResult<RegistrationDto>.Forbidden("You do not have permission to cancel this registration.");
-        }
+            await _registrationRepository.AcquireRegistrationLockAsync(id, ct);
 
-        if (registration.Status == RegistrationStatus.Cancelled)
-        {
-            return ServiceResult<RegistrationDto>.Conflict("Registration is already cancelled.");
-        }
+            var registration = await _registrationRepository.GetByIdAsync(id, ct);
+            if (registration is null)
+            {
+                return ServiceResult<RegistrationDto>.NotFound($"Registration '{id}' was not found.");
+            }
 
-        registration.Status = RegistrationStatus.Cancelled;
-        registration.CancelledAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        registration.CancellationReason = string.IsNullOrWhiteSpace(request?.Reason)
-            ? null
-            : request.Reason.Trim();
+            if (registration.UserId != currentUserId && !isAdmin)
+            {
+                return ServiceResult<RegistrationDto>.Forbidden("You do not have permission to cancel this registration.");
+            }
 
-        _registrationRepository.Update(registration);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            if (registration.Status == RegistrationStatus.Cancelled)
+            {
+                return ServiceResult<RegistrationDto>.Conflict("Registration is already cancelled.");
+            }
 
-        var details = await _registrationRepository.GetDetailsByIdAsync(id, cancellationToken);
-        return ServiceResult<RegistrationDto>.Ok(details!);
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            registration.Status = RegistrationStatus.Cancelled;
+            registration.CancelledAtUtc = utcNow;
+            registration.CancellationReason = string.IsNullOrWhiteSpace(request?.Reason)
+                ? null
+                : request.Reason.Trim();
+
+            _registrationRepository.Update(registration);
+            await _paymentService.RefundRegistrationPaymentsAsync(registration, utcNow, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            var details = await _registrationRepository.GetDetailsByIdAsync(id, ct);
+            return ServiceResult<RegistrationDto>.Ok(details!);
+        }, cancellationToken);
     }
 
     private async Task<string> GenerateUniqueTicketCodeAsync(DateTime utcNow, CancellationToken cancellationToken)

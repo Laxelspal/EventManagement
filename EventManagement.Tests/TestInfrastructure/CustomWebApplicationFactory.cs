@@ -26,7 +26,17 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     public const string UserIdHeader = "X-Test-UserId";
     public const string RoleHeader = "X-Test-Role";
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    private readonly string _connectionString;
+    private readonly SqliteConnection _keeperConnection;
+    private readonly string _webRootPath;
+
+    public CustomWebApplicationFactory()
+    {
+        _connectionString = $"Data Source=EventMgmtTest_{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        _keeperConnection = new SqliteConnection(_connectionString);
+        _webRootPath = Path.Combine(Path.GetTempPath(), $"EventMgmtTestWebRoot_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_webRootPath);
+    }
 
     public Guid AdminId { get; } = Guid.CreateVersion7();
     public Guid OrganizerAId { get; } = Guid.CreateVersion7();
@@ -35,7 +45,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     public async Task InitializeAsync()
     {
-        await _connection.OpenAsync();
+        await _keeperConnection.OpenAsync();
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.EnsureCreatedAsync();
@@ -54,8 +64,18 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     public new async Task DisposeAsync()
     {
-        await _connection.DisposeAsync();
+        await _keeperConnection.DisposeAsync();
         await base.DisposeAsync();
+        if (Directory.Exists(_webRootPath))
+        {
+            try
+            {
+                Directory.Delete(_webRootPath, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
     }
 
     public HttpClient CreateClientAs(UserRole? role, Guid? userId = null)
@@ -137,6 +157,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        builder.UseWebRoot(_webRootPath);
         builder.UseSetting("Jwt:Issuer", "EventManagement");
         builder.UseSetting("Jwt:Audience", "EventManagementClient");
         builder.UseSetting("Jwt:SecretKey", TestJwtSecretKey);
@@ -150,7 +171,7 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>((sp, options) =>
             {
-                options.UseSqlite(_connection);
+                options.UseSqlite(_connectionString);
                 options.AddInterceptors(sp.GetRequiredService<AuditableEntitySaveChangesInterceptor>());
             });
 

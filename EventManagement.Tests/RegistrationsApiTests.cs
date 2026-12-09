@@ -5,6 +5,7 @@ using System.Text.Json;
 using EventManagement.Application.DTOs.Categories;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
+using EventManagement.Application.DTOs.Payments;
 using EventManagement.Application.DTOs.Registrations;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
@@ -46,7 +47,7 @@ public sealed class RegistrationsApiTests
         Assert.NotNull(envelope.Data);
         Assert.Equal(ev.Id, envelope.Data!.EventId);
         Assert.Equal(factory.AttendeeId, envelope.Data.UserId);
-        Assert.Equal(RegistrationStatus.Confirmed, envelope.Data.Status);
+        Assert.Equal(RegistrationStatus.Pending, envelope.Data.Status);
         Assert.False(string.IsNullOrWhiteSpace(envelope.Data.TicketCode));
         Assert.Equal(ev.TicketPrice, envelope.Data.UnitPrice);
     }
@@ -248,7 +249,7 @@ public sealed class RegistrationsApiTests
 
         // Attendee 1's /my supports pagination & filtering
         var attendee1Page = (await attendee1Client.GetFromJsonAsync<ApiResponse<PagedResultDto<RegistrationDto>>>(
-            $"/api/registrations/my?status={(int)RegistrationStatus.Confirmed}&take=1&skip=0"))!.Data!;
+            $"/api/registrations/my?status={(int)RegistrationStatus.Pending}&take=1&skip=0"))!.Data!;
         Assert.Equal(2, attendee1Page.TotalCount);
         Assert.Single(attendee1Page.Items);
         Assert.All(attendee1Page.Items, item => Assert.Equal(factory.AttendeeId, item.UserId));
@@ -333,6 +334,120 @@ public sealed class RegistrationsApiTests
         }
     }
 
+    [Fact]
+    public async Task EventDetails_Reflects_Capacity_And_User_Registration_Lifecycle_For_Free_And_Paid_Events()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var organizerClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var attendee1Client = factory.CreateClientAs(UserRole.Attendee, factory.AttendeeId);
+        var attendee2Id = await SeedAttendeeAsync(factory, "Second Attendee", "second-att@test.local");
+        using var attendee2Client = factory.CreateClientAs(UserRole.Attendee, attendee2Id);
+        using var guestClient = factory.CreateClientAs(null);
+
+        var category = await CreateCategoryAsync(adminClient, "Community");
+
+        // 1. Free Event -> immediately Confirmed
+        var freeEvent = await CreateEventAsync(
+            organizerClient,
+            category.Id,
+            "Free Community Meetup",
+            capacity: 2,
+            ticketPrice: 0m);
+
+        var initialDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{freeEvent.Id}"))!.Data!;
+        Assert.Equal(0, initialDetails.RegisteredCount);
+        Assert.Equal(2, initialDetails.RemainingCapacity);
+        Assert.False(initialDetails.IsCurrentUserRegistered);
+        Assert.Null(initialDetails.CurrentUserRegistration);
+
+        var freeRegResp = await attendee1Client.PostAsJsonAsync(
+            "/api/registrations",
+            new CreateRegistrationRequest { EventId = freeEvent.Id });
+        Assert.Equal(HttpStatusCode.Created, freeRegResp.StatusCode);
+        var freeReg = (await freeRegResp.Content.ReadFromJsonAsync<ApiResponse<RegistrationDto>>())!.Data!;
+        Assert.Equal(RegistrationStatus.Confirmed, freeReg.Status);
+
+        var attendee1FreeDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{freeEvent.Id}"))!.Data!;
+        Assert.Equal(1, attendee1FreeDetails.RegisteredCount);
+        Assert.Equal(1, attendee1FreeDetails.RemainingCapacity);
+        Assert.True(attendee1FreeDetails.IsCurrentUserRegistered);
+        Assert.NotNull(attendee1FreeDetails.CurrentUserRegistration);
+        Assert.Equal(freeReg.Id, attendee1FreeDetails.CurrentUserRegistration!.Id);
+        Assert.Equal(freeReg.TicketCode, attendee1FreeDetails.CurrentUserRegistration.TicketCode);
+        Assert.Equal(RegistrationStatus.Confirmed, attendee1FreeDetails.CurrentUserRegistration.Status);
+
+        // Guest and other attendee see updated capacity without user registration data
+        var guestFreeDetails = (await guestClient.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{freeEvent.Id}"))!.Data!;
+        Assert.Equal(1, guestFreeDetails.RegisteredCount);
+        Assert.Equal(1, guestFreeDetails.RemainingCapacity);
+        Assert.False(guestFreeDetails.IsCurrentUserRegistered);
+        Assert.Null(guestFreeDetails.CurrentUserRegistration);
+
+        var attendee2FreeDetails = (await attendee2Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{freeEvent.Id}"))!.Data!;
+        Assert.False(attendee2FreeDetails.IsCurrentUserRegistered);
+        Assert.Null(attendee2FreeDetails.CurrentUserRegistration);
+
+        // 2. Paid Event -> Pending -> Failed Payment (still Pending) -> Succeeded Payment (Confirmed) -> Cancel (Reset)
+        var paidEvent = await CreateEventAsync(
+            organizerClient,
+            category.Id,
+            "Paid Bootcamp",
+            capacity: 1,
+            ticketPrice: 75m);
+
+        var paidRegResp = await attendee1Client.PostAsJsonAsync(
+            "/api/registrations",
+            new CreateRegistrationRequest { EventId = paidEvent.Id });
+        Assert.Equal(HttpStatusCode.Created, paidRegResp.StatusCode);
+        var paidReg = (await paidRegResp.Content.ReadFromJsonAsync<ApiResponse<RegistrationDto>>())!.Data!;
+        Assert.Equal(RegistrationStatus.Pending, paidReg.Status);
+
+        var pendingDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{paidEvent.Id}"))!.Data!;
+        Assert.Equal(1, pendingDetails.RegisteredCount);
+        Assert.Equal(0, pendingDetails.RemainingCapacity);
+        Assert.True(pendingDetails.IsCurrentUserRegistered);
+        Assert.Equal(RegistrationStatus.Pending, pendingDetails.CurrentUserRegistration!.Status);
+
+        var failPayResp = await attendee1Client.PostAsJsonAsync("/api/payments/simulate", new SimulatePaymentRequest
+        {
+            RegistrationId = paidReg.Id,
+            Method = PaymentMethod.Card,
+            Outcome = SimulatedPaymentOutcome.Fail,
+            FailureReason = "Card declined",
+            IdempotencyKey = "idem-fail-1"
+        });
+        Assert.Equal(HttpStatusCode.Created, failPayResp.StatusCode);
+
+        var afterFailDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{paidEvent.Id}"))!.Data!;
+        Assert.Equal(RegistrationStatus.Pending, afterFailDetails.CurrentUserRegistration!.Status);
+
+        var succeedPayResp = await attendee1Client.PostAsJsonAsync("/api/payments/simulate", new SimulatePaymentRequest
+        {
+            RegistrationId = paidReg.Id,
+            Method = PaymentMethod.Card,
+            Outcome = SimulatedPaymentOutcome.Succeed,
+            IdempotencyKey = "idem-ok-1"
+        });
+        Assert.Equal(HttpStatusCode.Created, succeedPayResp.StatusCode);
+
+        var confirmedDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{paidEvent.Id}"))!.Data!;
+        Assert.True(confirmedDetails.IsCurrentUserRegistered);
+        Assert.Equal(RegistrationStatus.Confirmed, confirmedDetails.CurrentUserRegistration!.Status);
+
+        var cancelResp = await attendee1Client.PatchAsJsonAsync(
+            $"/api/registrations/{paidReg.Id}/cancel",
+            new CancelRegistrationRequest { Reason = "Plan changed" });
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+
+        var afterCancelDetails = (await attendee1Client.GetFromJsonAsync<ApiResponse<EventDetailsDto>>($"/api/events/{paidEvent.Id}"))!.Data!;
+        Assert.Equal(0, afterCancelDetails.RegisteredCount);
+        Assert.Equal(1, afterCancelDetails.RemainingCapacity);
+        Assert.False(afterCancelDetails.IsCurrentUserRegistered);
+        Assert.Null(afterCancelDetails.CurrentUserRegistration);
+    }
+
     private static async Task<CategoryDto> CreateCategoryAsync(HttpClient adminClient, string name)
     {
         var resp = await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest
@@ -351,7 +466,8 @@ public sealed class RegistrationsApiTests
         int capacity,
         EventStatus status = EventStatus.Published,
         DateTime? regStart = null,
-        DateTime? regEnd = null)
+        DateTime? regEnd = null,
+        decimal ticketPrice = 50m)
     {
         var start = DateTime.UtcNow.AddDays(10);
         var resp = await organizerClient.PostAsJsonAsync("/api/events", new CreateEventRequest
@@ -367,7 +483,7 @@ public sealed class RegistrationsApiTests
             RegistrationStartAtUtc = regStart,
             RegistrationEndAtUtc = regEnd,
             Capacity = capacity,
-            TicketPrice = 50m,
+            TicketPrice = ticketPrice,
             Currency = "USD",
             Status = status
         });

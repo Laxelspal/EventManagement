@@ -1,3 +1,4 @@
+using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
 using EventManagement.Application.Services;
@@ -64,6 +65,31 @@ public sealed class EventsController : ApiControllerBase
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await _eventService.CancelAsync(id, cancellationToken));
+
+    [HttpPost("{id:guid}/image")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> UploadImage(
+        Guid id,
+        IFormFile? file,
+        CancellationToken cancellationToken = default)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(ApiResponse<EventDetailsDto>.Fail("An image file is required."));
+        }
+
+        await using var stream = file.OpenReadStream();
+        var upload = new EventImageUpload(stream, file.FileName, file.ContentType, file.Length);
+        return FromResult(await _eventService.UploadImageAsync(id, upload, cancellationToken));
+    }
+
+    [HttpDelete("{id:guid}/image")]
+    [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
+    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> DeleteImage(
+        Guid id,
+        CancellationToken cancellationToken = default)
+        => FromResult(await _eventService.DeleteImageAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]

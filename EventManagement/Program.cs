@@ -6,13 +6,13 @@ using EventManagement.Authorization;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure;
 using EventManagement.Infrastructure.Persistence;
-using EventManagement.Infrastructure.Persistence.Seed;
 using EventManagement.Middleware;
 using EventManagement.Options;
 using EventManagement.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -22,9 +22,15 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddSingleton<IEventImageStorage, LocalEventImageStorage>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddHostedService<DevDataSeederHostedService>();
+}
 
 // ---------- JWT authentication ----------
 // Settings are validated at startup (fail fast on a missing/short key) and applied lazily,
@@ -198,11 +204,21 @@ if (app.Environment.IsDevelopment())
         options.EnablePersistAuthorization();
     });
     app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
-
-    await SeedDevelopmentDataAsync(app);
 }
 
 app.UseHttpsRedirection();
+
+var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+    ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+    : app.Environment.WebRootPath;
+Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "events"));
+if (string.IsNullOrWhiteSpace(app.Environment.WebRootPath))
+{
+    app.Environment.WebRootPath = webRootPath;
+    app.Environment.WebRootFileProvider = new PhysicalFileProvider(webRootPath);
+}
+
+app.UseStaticFiles();
 
 app.UseCors(CorsOptions.PolicyName);
 
@@ -222,21 +238,6 @@ static Task WriteErrorResponseAsync(HttpContext httpContext, int statusCode, str
 
     httpContext.Response.StatusCode = statusCode;
     return httpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(error));
-}
-
-static async Task SeedDevelopmentDataAsync(WebApplication app)
-{
-    using var scope = app.Services.CreateScope();
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    try
-    {
-        await scope.ServiceProvider.GetRequiredService<DevDataSeeder>().SeedAsync();
-    }
-    catch (Exception ex)
-    {
-        // Seeding must never prevent the API from starting (e.g. database not migrated yet).
-        logger.LogError(ex, "Development data seeding failed. Run 'dotnet ef database update' and restart.");
-    }
 }
 
 public partial class Program { }

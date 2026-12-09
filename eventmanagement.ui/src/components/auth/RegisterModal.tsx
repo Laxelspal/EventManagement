@@ -3,7 +3,7 @@ import { useApiRequest } from '../../hooks/useApiRequest'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import type { AuthResponse, RegisterRequest } from '../../types/api.types'
-import { Alert, Button, InputField, Modal } from '../ui'
+import { Alert, InputField, Modal } from '../ui'
 import {
   INITIAL_REGISTER_FORM_VALUES,
   toRegisterRequest,
@@ -78,23 +78,11 @@ export function RegisterModal({ open, onClose }: RegisterModalProps) {
       open={open}
       title="Create an Account"
       onClose={handleClose}
-      closeDisabled={submitting}
-      footer={
-        <>
-          <Button variant="secondary" onClick={handleClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="register-form"
-            variant="primary"
-            loading={submitting}
-            loadingText="Creating account..."
-          >
-            Create Account
-          </Button>
-        </>
-      }
+      cancelLabel="Cancel"
+      submitFormId="register-form"
+      submitLabel="Create Account"
+      submitLoading={submitting}
+      submitLoadingText="Creating account..."
     >
       <form id="register-form" onSubmit={handleSubmit} noValidate className="space-y-4">
         {submitError && (

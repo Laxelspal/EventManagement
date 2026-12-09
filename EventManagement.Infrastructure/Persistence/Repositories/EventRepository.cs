@@ -39,36 +39,38 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
     {
     }
 
-    public Task<EventDetailsDto?> GetDetailsByIdAsync(
+    public async Task<EventDetailsDto?> GetDetailsByIdAsync(
         Guid id,
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
         var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility);
 
-        return eventsQuery
+        var row = await eventsQuery
             .Where(e => e.Id == id)
-            .Select(e => new EventDetailsDto
+            .Select(e => new
             {
-                Id = e.Id,
-                Title = e.Title,
-                Slug = e.Slug,
-                Description = e.Description,
-                VenueName = e.VenueName,
-                Address = e.Address,
-                City = e.City,
-                IsOnline = e.IsOnline,
-                OnlineUrl = e.OnlineUrl,
-                StartAtUtc = e.StartAtUtc,
-                EndAtUtc = e.EndAtUtc,
-                RegistrationStartAtUtc = e.RegistrationStartAtUtc,
-                RegistrationEndAtUtc = e.RegistrationEndAtUtc,
-                Capacity = e.Capacity,
-                TicketPrice = e.TicketPrice,
-                Currency = e.Currency,
-                Status = e.Status,
-                CreatedAt = e.CreatedAt,
-                LastModifiedAt = e.LastModifiedAt,
+                e.Id,
+                e.Title,
+                e.Slug,
+                e.Description,
+                e.VenueName,
+                e.Address,
+                e.City,
+                e.IsOnline,
+                e.OnlineUrl,
+                e.ImageUrl,
+                e.StartAtUtc,
+                e.EndAtUtc,
+                e.RegistrationStartAtUtc,
+                e.RegistrationEndAtUtc,
+                e.Capacity,
+                RegisteredCount = e.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled),
+                e.TicketPrice,
+                e.Currency,
+                e.Status,
+                e.CreatedAt,
+                e.LastModifiedAt,
                 Category = new EventCategoryDto
                 {
                     Id = e.Category.Id,
@@ -84,6 +86,62 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
                 }
             })
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        CurrentUserEventRegistrationDto? currentUserRegistration = null;
+        if (visibility.CurrentUserId is Guid currentUserId)
+        {
+            currentUserRegistration = await DbContext.Registrations
+                .AsNoTracking()
+                .Where(r =>
+                    r.EventId == id &&
+                    r.UserId == currentUserId &&
+                    r.Status != RegistrationStatus.Cancelled)
+                .OrderByDescending(r => r.RegisteredAtUtc)
+                .Select(r => new CurrentUserEventRegistrationDto
+                {
+                    Id = r.Id,
+                    TicketCode = r.TicketCode,
+                    UnitPrice = r.UnitPrice,
+                    Status = r.Status,
+                    RegisteredAtUtc = r.RegisteredAtUtc
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+
+        return new EventDetailsDto
+        {
+            Id = row.Id,
+            Title = row.Title,
+            Slug = row.Slug,
+            Description = row.Description,
+            VenueName = row.VenueName,
+            Address = row.Address,
+            City = row.City,
+            IsOnline = row.IsOnline,
+            OnlineUrl = row.OnlineUrl,
+            ImageUrl = row.ImageUrl,
+            StartAtUtc = row.StartAtUtc,
+            EndAtUtc = row.EndAtUtc,
+            RegistrationStartAtUtc = row.RegistrationStartAtUtc,
+            RegistrationEndAtUtc = row.RegistrationEndAtUtc,
+            Capacity = row.Capacity,
+            RegisteredCount = row.RegisteredCount,
+            RemainingCapacity = Math.Max(0, row.Capacity - row.RegisteredCount),
+            IsCurrentUserRegistered = currentUserRegistration is not null,
+            CurrentUserRegistration = currentUserRegistration,
+            TicketPrice = row.TicketPrice,
+            Currency = row.Currency,
+            Status = row.Status,
+            CreatedAt = row.CreatedAt,
+            LastModifiedAt = row.LastModifiedAt,
+            Category = row.Category,
+            Organizer = row.Organizer
+        };
     }
 
     public Task<PagedResultDto<EventListItemDto>> SearchAsync(
@@ -137,6 +195,7 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
                 VenueName = e.VenueName,
                 City = e.City,
                 IsOnline = e.IsOnline,
+                ImageUrl = e.ImageUrl,
                 StartAtUtc = e.StartAtUtc,
                 EndAtUtc = e.EndAtUtc,
                 RegistrationStartAtUtc = e.RegistrationStartAtUtc,

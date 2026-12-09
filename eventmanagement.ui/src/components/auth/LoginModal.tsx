@@ -3,7 +3,7 @@ import { useApiRequest } from '../../hooks/useApiRequest'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../hooks/useToast'
 import type { AuthResponse, LoginRequest } from '../../types/api.types'
-import { Alert, Button, InputField, Modal } from '../ui'
+import { Alert, InputField, Modal } from '../ui'
 import {
   INITIAL_LOGIN_FORM_VALUES,
   toLoginRequest,
@@ -78,23 +78,11 @@ export function LoginModal({ open, onClose }: LoginModalProps) {
       open={open}
       title="Log In"
       onClose={handleClose}
-      closeDisabled={submitting}
-      footer={
-        <>
-          <Button variant="secondary" onClick={handleClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="login-form"
-            variant="primary"
-            loading={submitting}
-            loadingText="Logging in..."
-          >
-            Log In
-          </Button>
-        </>
-      }
+      cancelLabel="Cancel"
+      submitFormId="login-form"
+      submitLabel="Log In"
+      submitLoading={submitting}
+      submitLoadingText="Logging in..."
     >
       <form id="login-form" onSubmit={handleSubmit} noValidate className="space-y-4">
         {submitError && (

@@ -5,7 +5,10 @@ import { useToast } from '../hooks/useToast'
 import { CategoriesPage } from '../pages/CategoriesPage'
 import { EventDetailsPage } from '../pages/EventDetailsPage'
 import { EventsPage } from '../pages/EventsPage'
+import { MyRegistrationsPage } from '../pages/MyRegistrationsPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
+import { ProfilePage } from '../pages/ProfilePage'
+import { UsersPage } from '../pages/UsersPage'
 import { tokenStorage } from '../services/api/tokenStorage'
 import { UserRoleValues } from '../types/api.types'
 import { ProtectedRoute } from './ProtectedRoute'
@@ -29,7 +32,8 @@ export function AppRoutes() {
 
         {/* Public routes */}
         <Route path="/events" element={<EventsPage />} />
-        <Route path="/categories" element={<CategoriesPage />} />
+        <Route path="/categories" element={<Navigate to="/events" replace />} />
+        <Route path="/organizer/events" element={<Navigate to="/events" replace />} />
         <Route path="/events/:id" element={<EventDetailsPage />} />
 
         {/* Guest-only auth routes */}
@@ -56,48 +60,14 @@ export function AppRoutes() {
 
         {/* Authenticated routes (any role) */}
         <Route element={<ProtectedRoute />}>
-          <Route
-            path="/my-registrations"
-            element={
-              <PlaceholderPage
-                title="My Registrations"
-                description="Your registered events and tickets will appear here."
-              />
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <PlaceholderPage
-                title="Profile"
-                description="Your account details and settings will appear here."
-              />
-            }
-          />
-        </Route>
-
-        {/* Organizer & Admin routes */}
-        <Route
-          element={
-            <ProtectedRoute
-              allowedRoles={[UserRoleValues.Organizer, UserRoleValues.Admin]}
-            />
-          }
-        >
-          <Route
-            path="/organizer/events"
-            element={
-              <PlaceholderPage
-                title="Manage Events"
-                description="Create, edit, cancel, and manage your events here."
-              />
-            }
-          />
+          <Route path="/my-registrations" element={<MyRegistrationsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
         </Route>
 
         {/* Admin-only routes */}
         <Route element={<ProtectedRoute allowedRoles={[UserRoleValues.Admin]} />}>
           <Route path="/admin/categories" element={<CategoriesPage />} />
+          <Route path="/admin/users" element={<UsersPage />} />
         </Route>
 
         <Route

@@ -1,5 +1,9 @@
 import type { RegisterRequest } from '../../types/api.types'
-import { validateEmail } from './authValidation'
+import {
+  validateEmail,
+  validateFullName,
+  validatePhoneNumber,
+} from './authValidation'
 
 export interface RegisterFormValues {
   fullName: string
@@ -19,18 +23,12 @@ export const INITIAL_REGISTER_FORM_VALUES: RegisterFormValues = {
   phoneNumber: '',
 }
 
-const PHONE_ALLOWED_REGEX = /^[+\d\s().-]+$/
-
 export function validateRegisterForm(values: RegisterFormValues): RegisterFormErrors {
   const errors: RegisterFormErrors = {}
 
-  const fullName = values.fullName.trim()
-  if (!fullName) {
-    errors.fullName = 'Full name is required.'
-  } else if (fullName.length < 2) {
-    errors.fullName = 'Full name must be at least 2 characters.'
-  } else if (fullName.length > 150) {
-    errors.fullName = 'Full name must be 150 characters or fewer.'
+  const fullNameError = validateFullName(values.fullName)
+  if (fullNameError) {
+    errors.fullName = fullNameError
   }
 
   const emailError = validateEmail(values.email)
@@ -61,14 +59,9 @@ export function validateRegisterForm(values: RegisterFormValues): RegisterFormEr
     errors.confirmPassword = 'Password and confirmation password do not match.'
   }
 
-  const phone = values.phoneNumber.trim()
-  if (phone) {
-    const digitCount = phone.replace(/\D/g, '').length
-    if (phone.length > 30) {
-      errors.phoneNumber = 'Phone number must be 30 characters or fewer.'
-    } else if (!PHONE_ALLOWED_REGEX.test(phone) || digitCount < 7) {
-      errors.phoneNumber = 'Please enter a valid phone number.'
-    }
+  const phoneError = validatePhoneNumber(values.phoneNumber)
+  if (phoneError) {
+    errors.phoneNumber = phoneError
   }
 
   return errors

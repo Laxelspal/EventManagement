@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from './Button'
 import { CONTROL_BASE_CLASS } from './controlClasses'
 import type { SelectOption } from './FormControls'
@@ -12,6 +12,8 @@ interface SearchSortBarProps {
   sortBy?: string
   isDescending?: boolean
   sortOptions?: SelectOption[]
+  filters?: ReactNode
+  variant?: 'default' | 'toolbar'
   onSearch: (value: string) => void
   onSortChange?: (sortBy: string, isDescending: boolean) => void
 }
@@ -23,6 +25,8 @@ export function SearchSortBar({
   sortBy = '',
   isDescending = false,
   sortOptions = [],
+  filters,
+  variant = 'default',
   onSearch,
   onSortChange,
 }: SearchSortBarProps) {
@@ -46,9 +50,23 @@ export function SearchSortBar({
     return () => window.clearTimeout(timer)
   }, [inputValue, search, debounceMs, onSearch])
 
+  const isToolbar = variant === 'toolbar'
+
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex max-w-[380px] flex-1 basis-[240px] items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-slate-900 transition focus-within:border-blue-600 focus-within:ring-3 focus-within:ring-blue-600/15">
+    <div
+      className={
+        isToolbar
+          ? 'flex flex-col gap-3 sm:flex-row sm:items-center'
+          : 'mb-4 flex flex-wrap items-center justify-between gap-3'
+      }
+    >
+      <div
+        className={
+          isToolbar
+            ? 'flex h-[42px] min-h-[42px] w-full items-center gap-2 rounded-[10px] border border-slate-200 bg-white px-3 text-slate-900 transition focus-within:border-blue-600 focus-within:ring-3 focus-within:ring-blue-600/15 sm:flex-1'
+            : 'flex max-w-[380px] flex-1 basis-[240px] items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-2 text-slate-900 transition focus-within:border-blue-600 focus-within:ring-3 focus-within:ring-blue-600/15'
+        }
+      >
         <svg
           className="h-4 w-4 shrink-0 text-slate-400"
           viewBox="0 0 20 20"
@@ -73,10 +91,22 @@ export function SearchSortBar({
         />
       </div>
 
+      {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+
       {onSortChange && sortOptions.length > 0 && (
-        <div className="flex items-center gap-2">
+        <div
+          className={
+            isToolbar
+              ? 'flex flex-col gap-2.5 sm:flex-row sm:items-center'
+              : 'flex items-center gap-2'
+          }
+        >
           <select
-            className={`${CONTROL_BASE_CLASS} w-auto`}
+            className={
+              isToolbar
+                ? 'h-[42px] w-full rounded-[10px] border border-slate-200 bg-white px-3 text-sm text-slate-900 transition focus:border-blue-600 focus:outline-none focus:ring-3 focus:ring-blue-600/15 sm:w-auto'
+                : `${CONTROL_BASE_CLASS} w-auto`
+            }
             value={sortBy}
             onChange={(e) => onSortChange(e.target.value, isDescending)}
             aria-label="Sort by"
@@ -89,7 +119,12 @@ export function SearchSortBar({
           </select>
           <Button
             variant="secondary"
-            size="sm"
+            size={isToolbar ? 'md' : 'sm'}
+            className={
+              isToolbar
+                ? 'h-[42px] w-full shrink-0 rounded-[10px] border-slate-200 px-3.5 sm:w-auto'
+                : undefined
+            }
             onClick={() => onSortChange(sortBy || sortOptions[0].value, !isDescending)}
             aria-label={isDescending ? 'Sort ascending' : 'Sort descending'}
           >

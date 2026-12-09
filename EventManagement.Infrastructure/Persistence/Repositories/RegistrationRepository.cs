@@ -65,6 +65,23 @@ public sealed class RegistrationRepository : EfRepository<Registration>, IRegist
                 cancellationToken)
             : Task.CompletedTask;
 
+    public Task AcquireRegistrationLockAsync(Guid registrationId, CancellationToken cancellationToken = default)
+        => DbContext.Database.IsSqlServer()
+            ? DbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM [Registrations] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {registrationId} AND [IsDeleted] = 0",
+                cancellationToken)
+            : Task.CompletedTask;
+
+    public Task<Registration?> GetByIdWithEventAsync(Guid id, CancellationToken cancellationToken = default)
+        => DbSet
+            .Include(r => r.Event)
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
+
+    public Task<Registration?> GetByTicketCodeWithEventAsync(string ticketCode, CancellationToken cancellationToken = default)
+        => DbSet
+            .Include(r => r.Event)
+            .FirstOrDefaultAsync(r => r.TicketCode == ticketCode, cancellationToken);
+
     public Task<bool> HasActiveRegistrationAsync(
         Guid eventId,
         Guid userId,

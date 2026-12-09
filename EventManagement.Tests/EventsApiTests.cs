@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -339,6 +340,107 @@ public sealed class EventsApiTests
         Assert.False(errorEnvelope!.Success);
         Assert.Null(errorEnvelope.Data);
         Assert.False(string.IsNullOrWhiteSpace(errorEnvelope.Error));
+    }
+
+    [Fact]
+    public async Task Event_Image_Upload_Validation_Replacement_And_Deletion_Work_Safely()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var orgAClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerAId);
+        using var orgBClient = factory.CreateClientAs(UserRole.Organizer, factory.OrganizerBId);
+        using var attendeeClient = factory.CreateClientAs(UserRole.Attendee);
+        using var guestClient = factory.CreateClientAs(null);
+
+        var category = await CreateCategoryAsync(adminClient, "Media");
+        var ev = await CreateEventAsync(orgAClient, category.Id, "Photo Summit", EventStatus.Published, daysFromNow: 10);
+
+        var validPngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D };
+        var validJpgBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46 };
+
+        // Unauthorized / Forbidden checks
+        using (var content = BuildImageContent(validPngBytes, "banner.png", "image/png"))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await attendeeClient.PostAsync($"/api/events/{ev.Id}/image", content)).StatusCode);
+        }
+
+        using (var content = BuildImageContent(validPngBytes, "banner.png", "image/png"))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await orgBClient.PostAsync($"/api/events/{ev.Id}/image", content)).StatusCode);
+        }
+
+        // Validation: invalid extension / spoofed magic bytes -> 400 BadRequest
+        using (var badExt = BuildImageContent(validPngBytes, "script.exe", "image/png"))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await orgAClient.PostAsync($"/api/events/{ev.Id}/image", badExt)).StatusCode);
+        }
+
+        using (var spoofed = BuildImageContent(Encoding.UTF8.GetBytes("not-a-png-file"), "fake.png", "image/png"))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await orgAClient.PostAsync($"/api/events/{ev.Id}/image", spoofed)).StatusCode);
+        }
+
+        // Upload valid PNG -> 200 OK, ImageUrl stored and served via static files
+        string firstImageUrl;
+        using (var content = BuildImageContent(validPngBytes, "banner.png", "image/png"))
+        {
+            var uploadResp = await orgAClient.PostAsync($"/api/events/{ev.Id}/image", content);
+            Assert.Equal(HttpStatusCode.OK, uploadResp.StatusCode);
+            var envelope = await uploadResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>();
+            Assert.True(envelope!.Success);
+            Assert.NotNull(envelope.Data!.ImageUrl);
+            Assert.StartsWith("/uploads/events/", envelope.Data.ImageUrl);
+            Assert.EndsWith(".png", envelope.Data.ImageUrl);
+            firstImageUrl = envelope.Data.ImageUrl!;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync(firstImageUrl)).StatusCode);
+
+        // Replace with JPG -> new file served, old PNG safely deleted (404)
+        string secondImageUrl;
+        using (var content = BuildImageContent(validJpgBytes, "cover.jpg", "image/jpeg"))
+        {
+            var replaceResp = await orgAClient.PostAsync($"/api/events/{ev.Id}/image", content);
+            Assert.Equal(HttpStatusCode.OK, replaceResp.StatusCode);
+            var envelope = await replaceResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>();
+            Assert.True(envelope!.Success);
+            secondImageUrl = envelope.Data!.ImageUrl!;
+            Assert.NotEqual(firstImageUrl, secondImageUrl);
+            Assert.EndsWith(".jpg", secondImageUrl);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await guestClient.GetAsync(firstImageUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync(secondImageUrl)).StatusCode);
+
+        // Remove image -> ImageUrl becomes null and file is deleted (404)
+        var deleteImgResp = await orgAClient.DeleteAsync($"/api/events/{ev.Id}/image");
+        Assert.Equal(HttpStatusCode.OK, deleteImgResp.StatusCode);
+        var afterDeleteImg = (await deleteImgResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>())!.Data!;
+        Assert.Null(afterDeleteImg.ImageUrl);
+        Assert.Equal(HttpStatusCode.NotFound, (await guestClient.GetAsync(secondImageUrl)).StatusCode);
+
+        // Re-upload and delete the whole event -> image file is cleaned up on event delete
+        string thirdImageUrl;
+        using (var content = BuildImageContent(validPngBytes, "final.png", "image/png"))
+        {
+            var reuploadResp = await orgAClient.PostAsync($"/api/events/{ev.Id}/image", content);
+            Assert.Equal(HttpStatusCode.OK, reuploadResp.StatusCode);
+            thirdImageUrl = (await reuploadResp.Content.ReadFromJsonAsync<ApiResponse<EventDetailsDto>>())!.Data!.ImageUrl!;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await guestClient.GetAsync(thirdImageUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await orgAClient.DeleteAsync($"/api/events/{ev.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guestClient.GetAsync(thirdImageUrl)).StatusCode);
+    }
+
+    private static MultipartFormDataContent BuildImageContent(byte[] bytes, string fileName, string contentType)
+    {
+        var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", fileName);
+        return form;
     }
 
     private static async Task<CategoryDto> CreateCategoryAsync(HttpClient client, string name)

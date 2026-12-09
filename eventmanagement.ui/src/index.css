@@ -1,5 +1,39 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
+
+  --color-page: #f8f9fb;
+  --color-surface: #ffffff;
+  --color-head: #f3f5f9;
+  --color-line: #e6e9ef;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-primary: #1d63f0;
+  --color-primary-soft: #e8f0ff;
+  --color-danger: #e5000f;
+  --color-ok: #15803d;
+  --color-ok-soft: #e6f6ec;
+  --color-neutral-soft: #eef0f4;
+  --color-admin: #7c1fc4;
+  --color-admin-soft: #f3e8fd;
+
+  --color-page-dark: #0f1218;
+  --color-surface-dark: #171b23;
+  --color-head-dark: #1d222c;
+  --color-line-dark: #2a303c;
+  --color-ink-dark: #f1f3f7;
+  --color-muted-dark: #9aa3b2;
+  --color-primary-dark: #5b8cff;
+  --color-primary-soft-dark: #1c2a48;
+  --color-danger-dark: #ef4452;
+  --color-ok-dark: #4ade80;
+  --color-ok-soft-dark: #173424;
+  --color-neutral-soft-dark: #262c38;
+  --color-admin-dark: #c58bff;
+  --color-admin-soft-dark: #2f1f45;
+}
+
 @layer base {
   html,
   body,
@@ -8,7 +42,7 @@
   }
 
   body {
-    @apply bg-slate-50 text-sm leading-normal text-slate-900 antialiased;
+    @apply bg-slate-50 font-sans text-[15px] leading-normal text-slate-900 antialiased;
   }
 
   a {

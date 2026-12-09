@@ -17,6 +17,7 @@ public class Event : BaseEntity
     public string? City { get; set; }
     public bool IsOnline { get; set; }
     public string? OnlineUrl { get; set; }
+    public string? ImageUrl { get; set; }
 
     public DateTime StartAtUtc { get; set; }
     public DateTime EndAtUtc { get; set; }

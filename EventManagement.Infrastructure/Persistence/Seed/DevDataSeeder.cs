@@ -49,11 +49,22 @@ public sealed class DevDataSeeder
             return;
         }
 
+        var emails = Accounts.Select(a => a.Email).ToArray();
+        var existingEmails = await _dbContext.DomainUsers
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(u => emails.Contains(u.Email))
+            .Select(u => u.Email)
+            .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        if (existingEmails.Count == Accounts.Length)
+        {
+            return;
+        }
+
         foreach (var (email, fullName, role) in Accounts)
         {
-            var exists = await _dbContext.DomainUsers.IgnoreQueryFilters()
-                .AnyAsync(u => u.Email == email, cancellationToken);
-            if (exists)
+            if (existingEmails.Contains(email))
             {
                 continue;
             }

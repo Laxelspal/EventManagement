@@ -10,6 +10,7 @@ public sealed class EventListItemDto
     public string VenueName { get; init; } = string.Empty;
     public string? City { get; init; }
     public bool IsOnline { get; init; }
+    public string? ImageUrl { get; init; }
     public DateTime StartAtUtc { get; init; }
     public DateTime EndAtUtc { get; init; }
     public DateTime? RegistrationStartAtUtc { get; init; }

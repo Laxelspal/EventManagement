@@ -189,6 +189,10 @@ namespace EventManagement.Infrastructure.Migrations
                     b.Property<DateTime>("EndAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -371,6 +375,10 @@ namespace EventManagement.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -392,6 +400,13 @@ namespace EventManagement.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<string>("RefundReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("RefundedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("RegistrationId")
                         .HasColumnType("uniqueidentifier");
 
@@ -406,9 +421,19 @@ namespace EventManagement.Infrastructure.Migrations
 
                     b.HasIndex("IsDeleted");
 
+                    b.HasIndex("RegistrationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Payments_RegistrationId_Succeeded")
+                        .HasFilter("[Status] = 2 AND [IsDeleted] = 0");
+
                     b.HasIndex("TransactionReference")
                         .IsUnique()
                         .HasFilter("[TransactionReference] IS NOT NULL AND [IsDeleted] = 0");
+
+                    b.HasIndex("RegistrationId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Payments_RegistrationId_IdempotencyKey")
+                        .HasFilter("[IdempotencyKey] IS NOT NULL AND [IsDeleted] = 0");
 
                     b.HasIndex("RegistrationId", "Status");
 

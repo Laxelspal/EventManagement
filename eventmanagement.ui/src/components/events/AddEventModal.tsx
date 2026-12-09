@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import { useApiRequest } from '../../hooks/useApiRequest'
 import { useToast } from '../../hooks/useToast'
 import { categoriesService } from '../../services/categories.service'
-import { eventsService } from '../../services/events.service'
+import { eventsService, resolveEventImageUrl } from '../../services/events.service'
 import {
   EventStatusValues,
   type Category,
@@ -21,10 +28,12 @@ import {
   type SelectOption,
 } from '../ui'
 import {
+  EVENT_IMAGE_ACCEPT,
   fromEventDetails,
   INITIAL_EVENT_FORM_VALUES,
   toEventWriteRequest,
   validateEventForm,
+  validateEventImageFile,
   type EventFormErrors,
   type EventFormValues,
 } from './eventForm'
@@ -51,6 +60,15 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
   const { showToast } = useToast()
   const [values, setValues] = useState<EventFormValues>(INITIAL_EVENT_FORM_VALUES)
   const [errors, setErrors] = useState<EventFormErrors>({})
+  const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null)
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [removeExistingImage, setRemoveExistingImage] = useState(false)
+  const [imageError, setImageError] = useState<string | undefined>(undefined)
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+
+  const effectiveEventId = eventId ?? createdEventId
 
   const {
     data: categories,
@@ -73,10 +91,36 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
     error: submitError,
     execute: saveEvent,
     reset: resetSaveRequest,
-  } = useApiRequest<EventDetails, [CreateEventRequest & UpdateEventRequest, string | null]>(
-    (signal, payload, id) =>
-      id ? eventsService.update(id, payload, signal) : eventsService.create(payload, signal),
-  )
+  } = useApiRequest<
+    EventDetails,
+    [CreateEventRequest & UpdateEventRequest, string | null, File | null, boolean]
+  >(async (signal, payload, id, imageFile, shouldRemoveImage) => {
+    const saved = id
+      ? await eventsService.update(id, payload, signal)
+      : await eventsService.create(payload, signal)
+
+    if (!id && saved.id) {
+      setCreatedEventId(saved.id)
+    }
+
+    if (saved.id && imageFile) {
+      return eventsService.uploadImage(saved.id, imageFile, signal)
+    }
+
+    if (saved.id && shouldRemoveImage) {
+      return eventsService.deleteImage(saved.id, signal)
+    }
+
+    return saved
+  })
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl)
+      }
+    }
+  }, [previewUrl])
 
   useEffect(() => {
     if (!open) return
@@ -87,18 +131,39 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
       void loadEventDetails(eventId).then((details) => {
         if (details) {
           setValues(fromEventDetails(details))
+          setExistingImageUrl(details.imageUrl ?? null)
+          setRemoveExistingImage(false)
+          setSelectedImageFile(null)
+          setPreviewUrl(null)
+          setImageError(undefined)
           setErrors({})
         }
       })
     }
   }, [open, eventId, loadCategories, loadEventDetails])
 
+  const clearSelectedFile = useCallback(() => {
+    setSelectedImageFile(null)
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
+    setImageError(undefined)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }, [])
+
   const resetForm = useCallback(() => {
     setValues(INITIAL_EVENT_FORM_VALUES)
     setErrors({})
+    setExistingImageUrl(null)
+    setRemoveExistingImage(false)
+    setCreatedEventId(null)
+    clearSelectedFile()
     resetLoadEvent()
     resetSaveRequest()
-  }, [resetLoadEvent, resetSaveRequest])
+  }, [clearSelectedFile, resetLoadEvent, resetSaveRequest])
 
   const handleClose = useCallback(() => {
     if (submitting) return
@@ -119,16 +184,55 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
     })
   }
 
+  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null
+    if (!file) {
+      clearSelectedFile()
+      return
+    }
+
+    const validationError = validateEventImageFile(file)
+    if (validationError) {
+      clearSelectedFile()
+      setImageError(validationError)
+      return
+    }
+
+    setImageError(undefined)
+    setRemoveExistingImage(false)
+    setSelectedImageFile(file)
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return URL.createObjectURL(file)
+    })
+  }
+
+  const handleRemoveImage = () => {
+    if (selectedImageFile) {
+      clearSelectedFile()
+      return
+    }
+    setRemoveExistingImage(true)
+    setImageError(undefined)
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const validationErrors = validateEventForm(values, { isEdit })
-    if (Object.keys(validationErrors).length > 0) {
+    const validationErrors = validateEventForm(values, {
+      isEdit: isEdit || Boolean(createdEventId),
+    })
+    if (Object.keys(validationErrors).length > 0 || imageError) {
       setErrors(validationErrors)
       return
     }
 
-    const saved = await saveEvent(toEventWriteRequest(values), eventId ?? null)
+    const saved = await saveEvent(
+      toEventWriteRequest(values),
+      effectiveEventId ?? null,
+      selectedImageFile,
+      removeExistingImage && Boolean(existingImageUrl),
+    )
     if (saved) {
       showToast(
         isEdit ? 'Event updated successfully.' : 'Event created successfully.',
@@ -156,19 +260,11 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
       title={isEdit ? 'Edit Event' : 'Add Event'}
       onClose={handleClose}
       size="lg"
-      closeDisabled={submitting}
-      footer={
-        <Button
-          type="submit"
-          form="add-event-form"
-          variant="primary"
-          disabled={isFormBlocked}
-          loading={submitting}
-          loadingText="Saving..."
-        >
-          {isEdit ? 'Save Changes' : 'Create Event'}
-        </Button>
-      }
+      submitFormId="add-event-form"
+      submitLabel={isEdit ? 'Save Changes' : 'Create Event'}
+      submitDisabled={isFormBlocked}
+      submitLoading={submitting}
+      submitLoadingText="Saving..."
     >
       {loadingEvent ? (
         <Spinner centered size="lg" label="Loading event details..." />
@@ -228,6 +324,58 @@ export function AddEventModal({ open, eventId, onClose, onSaved }: AddEventModal
             onChange={(e) => handleFieldChange('description', e.target.value)}
             error={errors.description}
           />
+
+          <div className="space-y-2">
+            <label
+              htmlFor="event-image-input"
+              className="block text-[13px] font-medium text-slate-900"
+            >
+              Event Image
+            </label>
+            <input
+              ref={fileInputRef}
+              id="event-image-input"
+              type="file"
+              accept={EVENT_IMAGE_ACCEPT}
+              disabled={submitting}
+              onChange={handleImageChange}
+              className="block w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-1 file:text-xs file:font-medium file:text-blue-700 hover:file:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            {imageError ? (
+              <span className="block text-xs text-red-600">{imageError}</span>
+            ) : (
+              <span className="block text-xs text-slate-500">
+                Optional. JPG, PNG, or WEBP up to 5 MB.
+              </span>
+            )}
+
+            {(previewUrl || (!removeExistingImage && existingImageUrl)) && (
+              <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+                <img
+                  src={previewUrl ?? resolveEventImageUrl(existingImageUrl) ?? ''}
+                  alt="Event preview"
+                  className="h-16 w-24 rounded-md object-cover"
+                />
+                <div className="min-w-0 flex-1 text-xs text-slate-600">
+                  <div className="truncate font-medium text-slate-800">
+                    {selectedImageFile ? selectedImageFile.name : 'Current event image'}
+                  </div>
+                  {selectedImageFile && (
+                    <div>{(selectedImageFile.size / 1024).toFixed(1)} KB</div>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={handleRemoveImage}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Location / Format */}

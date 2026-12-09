@@ -9,9 +9,28 @@ namespace EventManagement.Application.Services;
 
 public sealed class EventService : IEventService
 {
+    private const long MaxImageSizeBytes = 5 * 1024 * 1024;
+
+    private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp"
+    };
+
+    private static readonly HashSet<string> AllowedImageContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp"
+    };
+
     private readonly IEventRepository _eventRepository;
     private readonly ICategoryRepository _categoryRepository;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IEventImageStorage _eventImageStorage;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
 
@@ -19,12 +38,14 @@ public sealed class EventService : IEventService
         IEventRepository eventRepository,
         ICategoryRepository categoryRepository,
         ICurrentUserService currentUserService,
+        IEventImageStorage eventImageStorage,
         IUnitOfWork unitOfWork,
         TimeProvider timeProvider)
     {
         _eventRepository = eventRepository;
         _categoryRepository = categoryRepository;
         _currentUserService = currentUserService;
+        _eventImageStorage = eventImageStorage;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
     }
@@ -285,25 +306,172 @@ public sealed class EventService : IEventService
                 "Cannot delete an event that has existing registrations. Cancel the event instead.");
         }
 
+        var existingImageUrl = existingEvent.ImageUrl;
         _eventRepository.Remove(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
+        await _eventImageStorage.DeleteAsync(existingImageUrl, cancellationToken);
         return ServiceResult.Ok();
+    }
+
+    public async Task<ServiceResult<EventDetailsDto>> UploadImageAsync(
+        Guid id,
+        EventImageUpload upload,
+        CancellationToken cancellationToken = default)
+    {
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
+        }
+
+        if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
+        {
+            return ServiceResult<EventDetailsDto>.Conflict(
+                $"Cannot update the image of an event with status '{existingEvent.Status}'.");
+        }
+
+        var validationError = await ValidateImageUploadAsync(upload, cancellationToken);
+        if (validationError is not null)
+        {
+            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+        }
+
+        var previousImageUrl = existingEvent.ImageUrl;
+        var savedImageUrl = await _eventImageStorage.SaveAsync(upload, cancellationToken);
+
+        try
+        {
+            existingEvent.ImageUrl = savedImageUrl;
+            _eventRepository.Update(existingEvent);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await _eventImageStorage.DeleteAsync(savedImageUrl, CancellationToken.None);
+            throw;
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousImageUrl))
+        {
+            await _eventImageStorage.DeleteAsync(previousImageUrl, cancellationToken);
+        }
+
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
+    public async Task<ServiceResult<EventDetailsDto>> DeleteImageAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
+        if (existingEvent is null)
+        {
+            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+        }
+
+        var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
+        if (authError is not null)
+        {
+            return authError;
+        }
+
+        if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
+        {
+            return ServiceResult<EventDetailsDto>.Conflict(
+                $"Cannot remove the image of an event with status '{existingEvent.Status}'.");
+        }
+
+        var previousImageUrl = existingEvent.ImageUrl;
+        if (!string.IsNullOrWhiteSpace(previousImageUrl))
+        {
+            existingEvent.ImageUrl = null;
+            _eventRepository.Update(existingEvent);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _eventImageStorage.DeleteAsync(previousImageUrl, cancellationToken);
+        }
+
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
+    private static async Task<string?> ValidateImageUploadAsync(
+        EventImageUpload upload,
+        CancellationToken cancellationToken)
+    {
+        if (upload.Length <= 0)
+        {
+            return "An image file is required.";
+        }
+
+        if (upload.Length > MaxImageSizeBytes)
+        {
+            return "Event image must be 5 MB or smaller.";
+        }
+
+        var extension = Path.GetExtension(upload.FileName);
+        if (string.IsNullOrWhiteSpace(extension) || !AllowedImageExtensions.Contains(extension))
+        {
+            return "Only JPG, JPEG, PNG, and WEBP images are allowed.";
+        }
+
+        if (string.IsNullOrWhiteSpace(upload.ContentType) || !AllowedImageContentTypes.Contains(upload.ContentType))
+        {
+            return "Invalid image content type. Only JPG, PNG, and WEBP are allowed.";
+        }
+
+        var header = new byte[12];
+        var bytesRead = await upload.Content.ReadAsync(header.AsMemory(0, header.Length), cancellationToken);
+        if (upload.Content.CanSeek)
+        {
+            upload.Content.Position = 0;
+        }
+
+        if (!HasValidImageSignature(header, bytesRead, extension))
+        {
+            return "Uploaded file content does not match a valid JPG, PNG, or WEBP image.";
+        }
+
+        return null;
+    }
+
+    private static bool HasValidImageSignature(byte[] header, int bytesRead, string extension)
+    {
+        var ext = extension.ToLowerInvariant();
+        return ext switch
+        {
+            ".jpg" or ".jpeg" => bytesRead >= 3 &&
+                header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
+            ".png" => bytesRead >= 8 &&
+                header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
+                header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
+            ".webp" => bytesRead >= 12 &&
+                header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
+                header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50,
+            _ => false
+        };
     }
 
     private EventVisibilityContext GetReadVisibilityContext()
     {
+        var currentUserId = _currentUserService.UserId;
+
         if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
         {
-            return new EventVisibilityContext(null, IncludeAllStatuses: true);
+            return new EventVisibilityContext(null, IncludeAllStatuses: true, CurrentUserId: currentUserId);
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) && _currentUserService.UserId is Guid organizerId)
+        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) && currentUserId is Guid organizerId)
         {
-            return new EventVisibilityContext(organizerId, IncludeAllStatuses: false);
+            return new EventVisibilityContext(organizerId, IncludeAllStatuses: false, CurrentUserId: currentUserId);
         }
 
-        return new EventVisibilityContext(null, IncludeAllStatuses: false);
+        return new EventVisibilityContext(null, IncludeAllStatuses: false, CurrentUserId: currentUserId);
     }
 
     private ServiceResult? AuthorizeEventManagement(Event existingEvent)

@@ -193,6 +193,41 @@ export function validateEventForm(
   return errors
 }
 
+export const EVENT_IMAGE_ACCEPT =
+  '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'
+
+export const MAX_EVENT_IMAGE_BYTES = 5 * 1024 * 1024
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+])
+
+export function validateEventImageFile(file: File): string | undefined {
+  if (file.size <= 0) {
+    return 'Selected image file is empty.'
+  }
+
+  if (file.size > MAX_EVENT_IMAGE_BYTES) {
+    return 'Event image must be 5 MB or smaller.'
+  }
+
+  const dotIdx = file.name.lastIndexOf('.')
+  const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : ''
+  if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
+    return 'Only JPG, JPEG, PNG, and WEBP images are allowed.'
+  }
+
+  if (file.type && !ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    return 'Invalid image format. Only JPG, PNG, and WEBP are allowed.'
+  }
+
+  return undefined
+}
+
 export function toEventWriteRequest(
   values: EventFormValues,
 ): CreateEventRequest & UpdateEventRequest {
