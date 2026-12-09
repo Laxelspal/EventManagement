@@ -44,27 +44,6 @@ public static class QueryableExtensions
         return defaultSort(query, isDescending);
     }
 
-    public static async Task<PagedResultDto<TDto>> ToPagedResultAsync<TEntity, TDto>(
-        this IQueryable<TEntity> query,
-        PaginationDto pagination,
-        Expression<Func<TEntity, TDto>> selector,
-        CancellationToken cancellationToken = default)
-    {
-        var totalCount = await query.LongCountAsync(cancellationToken);
-
-        var items = await query
-            .Skip(pagination.GetNormalizedSkip())
-            .Take(pagination.GetNormalizedTake())
-            .Select(selector)
-            .ToListAsync(cancellationToken);
-
-        return new PagedResultDto<TDto>
-        {
-            TotalCount = totalCount,
-            Items = items
-        };
-    }
-
     public static async Task<PagedResultDto<T>> ToPagedResultAsync<T>(
         this IQueryable<T> query,
         PaginationDto pagination,

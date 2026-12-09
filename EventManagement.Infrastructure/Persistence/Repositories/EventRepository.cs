@@ -39,117 +39,27 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
     {
     }
 
-    public async Task<EventDetailsDto?> GetDetailsByIdAsync(
+    public Task<Event?> GetDetailsByIdAsync(
         Guid id,
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
-        var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility);
-
-        var row = await eventsQuery
-            .Where(e => e.Id == id)
-            .Select(e => new
-            {
-                e.Id,
-                e.Title,
-                e.Slug,
-                e.Description,
-                e.VenueName,
-                e.Address,
-                e.City,
-                e.IsOnline,
-                e.OnlineUrl,
-                e.ImageUrl,
-                e.StartAtUtc,
-                e.EndAtUtc,
-                e.RegistrationStartAtUtc,
-                e.RegistrationEndAtUtc,
-                e.Capacity,
-                RegisteredCount = e.Registrations.Count(r => r.Status != RegistrationStatus.Cancelled),
-                e.TicketPrice,
-                e.Currency,
-                e.Status,
-                e.CreatedAt,
-                e.LastModifiedAt,
-                Category = new EventCategoryDto
-                {
-                    Id = e.Category.Id,
-                    Name = e.Category.Name,
-                    Slug = e.Category.Slug,
-                    IsActive = e.Category.IsActive
-                },
-                Organizer = new EventOrganizerDto
-                {
-                    Id = e.Organizer.Id,
-                    FullName = e.Organizer.FullName,
-                    Email = e.Organizer.Email
-                }
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (row is null)
-        {
-            return null;
-        }
-
-        CurrentUserEventRegistrationDto? currentUserRegistration = null;
-        if (visibility.CurrentUserId is Guid currentUserId)
-        {
-            currentUserRegistration = await DbContext.Registrations
-                .AsNoTracking()
-                .Where(r =>
-                    r.EventId == id &&
-                    r.UserId == currentUserId &&
-                    r.Status != RegistrationStatus.Cancelled)
-                .OrderByDescending(r => r.RegisteredAtUtc)
-                .Select(r => new CurrentUserEventRegistrationDto
-                {
-                    Id = r.Id,
-                    TicketCode = r.TicketCode,
-                    UnitPrice = r.UnitPrice,
-                    Status = r.Status,
-                    RegisteredAtUtc = r.RegisteredAtUtc
-                })
-                .FirstOrDefaultAsync(cancellationToken);
-        }
-
-        return new EventDetailsDto
-        {
-            Id = row.Id,
-            Title = row.Title,
-            Slug = row.Slug,
-            Description = row.Description,
-            VenueName = row.VenueName,
-            Address = row.Address,
-            City = row.City,
-            IsOnline = row.IsOnline,
-            OnlineUrl = row.OnlineUrl,
-            ImageUrl = row.ImageUrl,
-            StartAtUtc = row.StartAtUtc,
-            EndAtUtc = row.EndAtUtc,
-            RegistrationStartAtUtc = row.RegistrationStartAtUtc,
-            RegistrationEndAtUtc = row.RegistrationEndAtUtc,
-            Capacity = row.Capacity,
-            RegisteredCount = row.RegisteredCount,
-            RemainingCapacity = Math.Max(0, row.Capacity - row.RegisteredCount),
-            IsCurrentUserRegistered = currentUserRegistration is not null,
-            CurrentUserRegistration = currentUserRegistration,
-            TicketPrice = row.TicketPrice,
-            Currency = row.Currency,
-            Status = row.Status,
-            CreatedAt = row.CreatedAt,
-            LastModifiedAt = row.LastModifiedAt,
-            Category = row.Category,
-            Organizer = row.Organizer
-        };
+        return ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility)
+            .AsSplitQuery()
+            .Include(e => e.Category)
+            .Include(e => e.Organizer)
+            .Include(e => e.Registrations)
+            .FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
     }
 
-    public Task<PagedResultDto<EventListItemDto>> SearchAsync(
+    public Task<PagedResultDto<Event>> SearchAsync(
         EventQueryParameters query,
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
         var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility)
+            .Include(e => e.Category)
+            .Include(e => e.Organizer)
             .ApplySearch(query.Search, pattern => e => EF.Functions.Like(e.Title, pattern, QueryableExtensions.LikeEscapeChar));
 
         if (query.CategoryId.HasValue)
@@ -185,32 +95,7 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
             SortMap,
             DefaultSort);
 
-        return orderedQuery.ToPagedResultAsync(
-            query,
-            e => new EventListItemDto
-            {
-                Id = e.Id,
-                Title = e.Title,
-                Slug = e.Slug,
-                VenueName = e.VenueName,
-                City = e.City,
-                IsOnline = e.IsOnline,
-                ImageUrl = e.ImageUrl,
-                StartAtUtc = e.StartAtUtc,
-                EndAtUtc = e.EndAtUtc,
-                RegistrationStartAtUtc = e.RegistrationStartAtUtc,
-                RegistrationEndAtUtc = e.RegistrationEndAtUtc,
-                Capacity = e.Capacity,
-                TicketPrice = e.TicketPrice,
-                Currency = e.Currency,
-                Status = e.Status,
-                CategoryId = e.CategoryId,
-                CategoryName = e.Category.Name,
-                OrganizerId = e.OrganizerId,
-                OrganizerName = e.Organizer.FullName,
-                CreatedAt = e.CreatedAt
-            },
-            cancellationToken);
+        return orderedQuery.ToPagedResultAsync(query, cancellationToken);
     }
 
     public Task<bool> ExistsBySlugAsync(

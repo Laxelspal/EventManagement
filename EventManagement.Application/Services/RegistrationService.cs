@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
@@ -18,6 +19,7 @@ public sealed class RegistrationService : IRegistrationService
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly IMapper _mapper;
 
     public RegistrationService(
         IRegistrationRepository registrationRepository,
@@ -25,7 +27,8 @@ public sealed class RegistrationService : IRegistrationService
         IPaymentService paymentService,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IMapper mapper)
     {
         _registrationRepository = registrationRepository;
         _eventRepository = eventRepository;
@@ -33,6 +36,7 @@ public sealed class RegistrationService : IRegistrationService
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<RegistrationDto>> CreateAsync(
@@ -115,7 +119,7 @@ public sealed class RegistrationService : IRegistrationService
             await _unitOfWork.SaveChangesAsync(ct);
 
             var details = await _registrationRepository.GetDetailsByIdAsync(registration.Id, ct);
-            return ServiceResult<RegistrationDto>.Created(details!);
+            return ServiceResult<RegistrationDto>.Created(_mapper.Map<RegistrationDto>(details!));
         }, cancellationToken);
     }
 
@@ -134,7 +138,7 @@ public sealed class RegistrationService : IRegistrationService
             new RegistrationScope(UserId: userId),
             cancellationToken);
 
-        return ServiceResult<PagedResultDto<RegistrationDto>>.Ok(paged);
+        return ServiceResult<PagedResultDto<RegistrationDto>>.Ok(_mapper.Map<PagedResultDto<RegistrationDto>>(paged));
     }
 
     public async Task<ServiceResult<PagedResultDto<RegistrationDto>>> GetEventRegistrationsAsync(
@@ -169,7 +173,7 @@ public sealed class RegistrationService : IRegistrationService
             new RegistrationScope(EventId: eventId),
             cancellationToken);
 
-        return ServiceResult<PagedResultDto<RegistrationDto>>.Ok(paged);
+        return ServiceResult<PagedResultDto<RegistrationDto>>.Ok(_mapper.Map<PagedResultDto<RegistrationDto>>(paged));
     }
 
     public async Task<ServiceResult<RegistrationDto>> CancelAsync(
@@ -216,7 +220,7 @@ public sealed class RegistrationService : IRegistrationService
             await _unitOfWork.SaveChangesAsync(ct);
 
             var details = await _registrationRepository.GetDetailsByIdAsync(id, ct);
-            return ServiceResult<RegistrationDto>.Ok(details!);
+            return ServiceResult<RegistrationDto>.Ok(_mapper.Map<RegistrationDto>(details!));
         }, cancellationToken);
     }
 

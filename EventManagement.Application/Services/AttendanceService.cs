@@ -1,3 +1,4 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Attendance;
@@ -15,6 +16,7 @@ public sealed class AttendanceService : IAttendanceService
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly IMapper _mapper;
 
     public AttendanceService(
         IAttendanceRepository attendanceRepository,
@@ -22,7 +24,8 @@ public sealed class AttendanceService : IAttendanceService
         IEventRepository eventRepository,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IMapper mapper)
     {
         _attendanceRepository = attendanceRepository;
         _registrationRepository = registrationRepository;
@@ -30,6 +33,7 @@ public sealed class AttendanceService : IAttendanceService
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<AttendanceDto>> CheckInAsync(
@@ -119,7 +123,7 @@ public sealed class AttendanceService : IAttendanceService
             await _unitOfWork.SaveChangesAsync(ct);
 
             var details = await _attendanceRepository.GetDetailsByIdAsync(attendance.Id, ct);
-            return ServiceResult<AttendanceDto>.Created(details!);
+            return ServiceResult<AttendanceDto>.Created(_mapper.Map<AttendanceDto>(details!));
         }, cancellationToken);
     }
 
@@ -203,7 +207,7 @@ public sealed class AttendanceService : IAttendanceService
             await _unitOfWork.SaveChangesAsync(ct);
 
             var details = await _attendanceRepository.GetDetailsByIdAsync(attendance.Id, ct);
-            return ServiceResult<AttendanceDto>.Ok(details!);
+            return ServiceResult<AttendanceDto>.Ok(_mapper.Map<AttendanceDto>(details!));
         }, cancellationToken);
     }
 
@@ -230,7 +234,7 @@ public sealed class AttendanceService : IAttendanceService
         }
 
         var result = await _attendanceRepository.GetByEventAsync(eventId, query, cancellationToken);
-        return ServiceResult<PagedResultDto<AttendanceDto>>.Ok(result);
+        return ServiceResult<PagedResultDto<AttendanceDto>>.Ok(_mapper.Map<PagedResultDto<AttendanceDto>>(result));
     }
 
     private bool CanManageEvent(Event existingEvent, Guid currentUserId)

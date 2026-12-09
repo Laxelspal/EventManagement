@@ -1,9 +1,9 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Auth;
 using EventManagement.Application.DTOs.Users;
 using EventManagement.Domain.Entities;
-using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,19 +23,22 @@ public sealed class AuthService : IAuthService
     private readonly IIdentityUserProvisioner _identityUserProvisioner;
     private readonly IJwtTokenGenerator _tokenGenerator;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IMapper _mapper;
 
     public AuthService(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IIdentityUserProvisioner identityUserProvisioner,
         IJwtTokenGenerator tokenGenerator,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IMapper mapper)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _identityUserProvisioner = identityUserProvisioner;
         _tokenGenerator = tokenGenerator;
         _currentUserService = currentUserService;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<AuthResponse>> RegisterAsync(
@@ -43,15 +46,7 @@ public sealed class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var created = await _identityUserProvisioner.CreateUserAsync(
-            new CreateIdentityUserRequest
-            {
-                FullName = request.FullName,
-                Email = request.Email,
-                Password = request.Password,
-                ConfirmPassword = request.ConfirmPassword,
-                PhoneNumber = request.PhoneNumber,
-                Role = UserRole.Attendee // Never taken from the client.
-            },
+            _mapper.Map<CreateIdentityUserRequest>(request),
             cancellationToken);
 
         if (!created.IsSuccess)
@@ -128,7 +123,7 @@ public sealed class AuthService : IAuthService
             return ServiceResult<UserSummaryDto>.NotFound("User was not found.");
         }
 
-        return ServiceResult<UserSummaryDto>.Ok(UserSummaryDto.FromEntity(user));
+        return ServiceResult<UserSummaryDto>.Ok(_mapper.Map<UserSummaryDto>(user));
     }
 
     private AuthResponse BuildAuthResponse(User user)
@@ -138,7 +133,7 @@ public sealed class AuthService : IAuthService
         {
             AccessToken = token,
             ExpiresAtUtc = expiresAtUtc,
-            User = UserSummaryDto.FromEntity(user)
+            User = _mapper.Map<UserSummaryDto>(user)
         };
     }
 

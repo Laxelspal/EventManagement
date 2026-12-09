@@ -6,11 +6,11 @@ namespace EventManagement.Application.Abstractions;
 
 public interface IUserRepository : IRepository<User>
 {
-    Task<PagedResultDto<UserSummaryDto>> SearchAsync(
+    Task<PagedResultDto<User>> SearchAsync(
         UserQueryParameters query,
         CancellationToken cancellationToken = default);
 
-    Task<UserDetailsDto?> GetDetailsByIdAsync(
+    Task<User?> GetDetailsByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);
 }

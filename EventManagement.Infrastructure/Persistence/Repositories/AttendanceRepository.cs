@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Attendance;
 using EventManagement.Application.DTOs.Common;
@@ -10,25 +9,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendanceRepository
 {
-    private static readonly Expression<Func<Attendance, AttendanceDto>> ToDto = a => new AttendanceDto
-    {
-        Id = a.Id,
-        RegistrationId = a.RegistrationId,
-        EventId = a.Registration.EventId,
-        EventTitle = a.Registration.Event.Title,
-        UserId = a.Registration.UserId,
-        AttendeeFullName = a.Registration.User.FullName,
-        AttendeeEmail = a.Registration.User.Email,
-        TicketCode = a.Registration.TicketCode,
-        RegistrationStatus = a.Registration.Status,
-        Status = a.Status,
-        CheckedInAtUtc = a.CheckedInAtUtc,
-        CheckedOutAtUtc = a.CheckedOutAtUtc,
-        CheckedInByUserId = a.CheckedInByUserId,
-        CheckedInByName = a.CheckedInByUser != null ? a.CheckedInByUser.FullName : null,
-        Notes = a.Notes
-    };
-
     private static readonly IReadOnlyDictionary<string, Func<IQueryable<Attendance>, bool, IOrderedQueryable<Attendance>>> SortMap =
         new Dictionary<string, Func<IQueryable<Attendance>, bool, IOrderedQueryable<Attendance>>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -61,16 +41,15 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
     public Task<Attendance?> GetByRegistrationIdAsync(Guid registrationId, CancellationToken cancellationToken = default)
         => DbSet.FirstOrDefaultAsync(a => a.RegistrationId == registrationId, cancellationToken);
 
-    public Task<AttendanceDto?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default)
-        => DbSet.AsNoTracking().Where(a => a.Id == id).Select(ToDto).FirstOrDefaultAsync(cancellationToken);
+    public Task<Attendance?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        => QueryWithDetails().FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
 
-    public Task<PagedResultDto<AttendanceDto>> GetByEventAsync(
+    public Task<PagedResultDto<Attendance>> GetByEventAsync(
         Guid eventId,
         AttendanceQueryParameters query,
         CancellationToken cancellationToken = default)
     {
-        var attendances = DbSet
-            .AsNoTracking()
+        var attendances = QueryWithDetails()
             .Where(a => a.Registration.EventId == eventId);
 
         if (query.Status.HasValue)
@@ -87,6 +66,14 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
 
         return attendances
             .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)
-            .ToPagedResultAsync(query, ToDto, cancellationToken);
+            .ToPagedResultAsync(query, cancellationToken);
     }
+
+    private IQueryable<Attendance> QueryWithDetails()
+        => DbSet.AsNoTracking()
+            .Include(a => a.Registration)
+                .ThenInclude(r => r.Event)
+            .Include(a => a.Registration)
+                .ThenInclude(r => r.User)
+            .Include(a => a.CheckedInByUser);
 }

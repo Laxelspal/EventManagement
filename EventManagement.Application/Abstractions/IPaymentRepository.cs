@@ -6,11 +6,9 @@ namespace EventManagement.Application.Abstractions;
 
 public readonly record struct PaymentScope(Guid? UserId = null);
 
-public sealed record PaymentAccessRecord(PaymentDto Payment, Guid EventOrganizerId);
-
 public interface IPaymentRepository : IRepository<Payment>
 {
-    Task<PaymentDto?> GetByIdempotencyKeyAsync(
+    Task<Payment?> GetByIdempotencyKeyAsync(
         Guid registrationId,
         string idempotencyKey,
         CancellationToken cancellationToken = default);
@@ -27,19 +25,15 @@ public interface IPaymentRepository : IRepository<Payment>
         Guid registrationId,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<PaymentDto>> GetHistoryByRegistrationIdAsync(
+    Task<IReadOnlyList<Payment>> GetHistoryByRegistrationIdAsync(
         Guid registrationId,
         CancellationToken cancellationToken = default);
 
-    Task<PaymentDto?> GetDetailsByIdAsync(
+    Task<Payment?> GetDetailsByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);
 
-    Task<PaymentAccessRecord?> GetAccessRecordByIdAsync(
-        Guid id,
-        CancellationToken cancellationToken = default);
-
-    Task<PagedResultDto<PaymentDto>> SearchAsync(
+    Task<PagedResultDto<Payment>> SearchAsync(
         PaymentQueryParameters query,
         PaymentScope scope,
         CancellationToken cancellationToken = default);

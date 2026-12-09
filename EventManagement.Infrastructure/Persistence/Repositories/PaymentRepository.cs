@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Payments;
@@ -11,30 +10,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepository
 {
-    private static readonly Expression<Func<Payment, PaymentDto>> ToDto = p => new PaymentDto
-    {
-        Id = p.Id,
-        RegistrationId = p.RegistrationId,
-        TicketCode = p.Registration.TicketCode,
-        EventId = p.Registration.EventId,
-        EventTitle = p.Registration.Event.Title,
-        UserId = p.Registration.UserId,
-        AttendeeFullName = p.Registration.User.FullName,
-        AttendeeEmail = p.Registration.User.Email,
-        Amount = p.Amount,
-        Currency = p.Currency,
-        Status = p.Status,
-        Method = p.Method,
-        Provider = p.Provider,
-        TransactionReference = p.TransactionReference,
-        PaidAtUtc = p.PaidAtUtc,
-        FailureReason = p.FailureReason,
-        RefundedAtUtc = p.RefundedAtUtc,
-        RefundReason = p.RefundReason,
-        CreatedAt = p.CreatedAt,
-        RegistrationStatus = p.Registration.Status
-    };
-
     private static readonly IReadOnlyDictionary<string, Func<IQueryable<Payment>, bool, IOrderedQueryable<Payment>>> SortMap =
         new Dictionary<string, Func<IQueryable<Payment>, bool, IOrderedQueryable<Payment>>>(StringComparer.OrdinalIgnoreCase)
         {
@@ -61,14 +36,14 @@ public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepositor
     {
     }
 
-    public Task<PaymentDto?> GetByIdempotencyKeyAsync(
+    public Task<Payment?> GetByIdempotencyKeyAsync(
         Guid registrationId,
         string idempotencyKey,
         CancellationToken cancellationToken = default)
-        => DbSet.AsNoTracking()
-            .Where(p => p.RegistrationId == registrationId && p.IdempotencyKey == idempotencyKey)
-            .Select(ToDto)
-            .FirstOrDefaultAsync(cancellationToken);
+        => QueryWithDetails()
+            .FirstOrDefaultAsync(
+                p => p.RegistrationId == registrationId && p.IdempotencyKey == idempotencyKey,
+                cancellationToken);
 
     public Task<bool> HasSucceededPaymentAsync(
         Guid registrationId,
@@ -90,67 +65,26 @@ public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepositor
             .OrderByDescending(p => p.CreatedAt)
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<PaymentDto>> GetHistoryByRegistrationIdAsync(
+    public async Task<IReadOnlyList<Payment>> GetHistoryByRegistrationIdAsync(
         Guid registrationId,
         CancellationToken cancellationToken = default)
-        => await DbSet.AsNoTracking()
+        => await QueryWithDetails()
             .Where(p => p.RegistrationId == registrationId)
             .OrderByDescending(p => p.CreatedAt)
-            .Select(ToDto)
             .ToListAsync(cancellationToken);
 
-    public Task<PaymentDto?> GetDetailsByIdAsync(
+    public Task<Payment?> GetDetailsByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default)
-        => DbSet.AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(ToDto)
-            .FirstOrDefaultAsync(cancellationToken);
+        => QueryWithDetails()
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
-    public async Task<PaymentAccessRecord?> GetAccessRecordByIdAsync(
-        Guid id,
-        CancellationToken cancellationToken = default)
-    {
-        var record = await DbSet.AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(p => new
-            {
-                OrganizerId = p.Registration.Event.OrganizerId,
-                Payment = new PaymentDto
-                {
-                    Id = p.Id,
-                    RegistrationId = p.RegistrationId,
-                    TicketCode = p.Registration.TicketCode,
-                    EventId = p.Registration.EventId,
-                    EventTitle = p.Registration.Event.Title,
-                    UserId = p.Registration.UserId,
-                    AttendeeFullName = p.Registration.User.FullName,
-                    AttendeeEmail = p.Registration.User.Email,
-                    Amount = p.Amount,
-                    Currency = p.Currency,
-                    Status = p.Status,
-                    Method = p.Method,
-                    Provider = p.Provider,
-                    TransactionReference = p.TransactionReference,
-                    PaidAtUtc = p.PaidAtUtc,
-                    FailureReason = p.FailureReason,
-                    RefundedAtUtc = p.RefundedAtUtc,
-                    RefundReason = p.RefundReason,
-                    CreatedAt = p.CreatedAt,
-                    RegistrationStatus = p.Registration.Status
-                }
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return record is null ? null : new PaymentAccessRecord(record.Payment, record.OrganizerId);
-    }
-
-    public Task<PagedResultDto<PaymentDto>> SearchAsync(
+    public Task<PagedResultDto<Payment>> SearchAsync(
         PaymentQueryParameters query,
         PaymentScope scope,
         CancellationToken cancellationToken = default)
     {
-        var payments = DbSet.AsNoTracking();
+        var payments = QueryWithDetails();
 
         if (scope.UserId.HasValue)
         {
@@ -198,6 +132,13 @@ public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepositor
 
         return payments
             .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)
-            .ToPagedResultAsync(query, ToDto, cancellationToken);
+            .ToPagedResultAsync(query, cancellationToken);
     }
+
+    private IQueryable<Payment> QueryWithDetails()
+        => DbSet.AsNoTracking()
+            .Include(p => p.Registration)
+                .ThenInclude(r => r.Event)
+            .Include(p => p.Registration)
+                .ThenInclude(r => r.User);
 }

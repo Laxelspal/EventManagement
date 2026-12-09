@@ -1,8 +1,10 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Users;
 using EventManagement.Domain.Enums;
+using EventManagement.Domain.Inputs;
 
 namespace EventManagement.Application.Services;
 
@@ -12,17 +14,20 @@ public sealed class UserService : IUserService
     private readonly IIdentityUserProvisioner _identityUserProvisioner;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMapper _mapper;
 
     public UserService(
         IUserRepository userRepository,
         IIdentityUserProvisioner identityUserProvisioner,
         ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IMapper mapper)
     {
         _userRepository = userRepository;
         _identityUserProvisioner = identityUserProvisioner;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<PagedResultDto<UserSummaryDto>>> SearchAsync(
@@ -35,7 +40,7 @@ public sealed class UserService : IUserService
         }
 
         var page = await _userRepository.SearchAsync(query, cancellationToken);
-        return ServiceResult<PagedResultDto<UserSummaryDto>>.Ok(page);
+        return ServiceResult<PagedResultDto<UserSummaryDto>>.Ok(_mapper.Map<PagedResultDto<UserSummaryDto>>(page));
     }
 
     public async Task<ServiceResult<UserDetailsDto>> GetByIdAsync(
@@ -60,7 +65,7 @@ public sealed class UserService : IUserService
             return ServiceResult<UserDetailsDto>.NotFound($"User '{id}' was not found.");
         }
 
-        return ServiceResult<UserDetailsDto>.Ok(user);
+        return ServiceResult<UserDetailsDto>.Ok(_mapper.Map<UserDetailsDto>(user));
     }
 
     public async Task<ServiceResult<UserDetailsDto>> CreateAsync(
@@ -73,15 +78,7 @@ public sealed class UserService : IUserService
         }
 
         var result = await _identityUserProvisioner.CreateUserAsync(
-            new CreateIdentityUserRequest
-            {
-                FullName = request.FullName,
-                Email = request.Email,
-                Password = request.Password,
-                ConfirmPassword = request.ConfirmPassword,
-                PhoneNumber = request.PhoneNumber,
-                Role = request.Role
-            },
+            _mapper.Map<CreateIdentityUserRequest>(request),
             cancellationToken);
 
         if (!result.IsSuccess)
@@ -89,7 +86,7 @@ public sealed class UserService : IUserService
             return ForwardFailure<UserDetailsDto>(result);
         }
 
-        return ServiceResult<UserDetailsDto>.Created(UserDetailsDto.FromEntity(result.Data!));
+        return ServiceResult<UserDetailsDto>.Created(_mapper.Map<UserDetailsDto>(result.Data!));
     }
 
     public async Task<ServiceResult<UserDetailsDto>> UpdateProfileAsync(
@@ -147,15 +144,18 @@ public sealed class UserService : IUserService
             user.Role = request.Role.Value;
         }
 
-        user.FullName = fullName;
-        user.PhoneNumber = phoneNumber;
+        var input = _mapper.Map<UpdateUserProfileInput>(request);
+        input.FullName = fullName;
+        input.PhoneNumber = phoneNumber;
+
+        _mapper.Map(input, user);
 
         _userRepository.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _identityUserProvisioner.SyncPhoneNumberAsync(user.Id, phoneNumber, cancellationToken);
 
         var updated = await _userRepository.GetDetailsByIdAsync(user.Id, cancellationToken);
-        return ServiceResult<UserDetailsDto>.Ok(updated ?? UserDetailsDto.FromEntity(user));
+        return ServiceResult<UserDetailsDto>.Ok(_mapper.Map<UserDetailsDto>(updated ?? user));
     }
 
     public async Task<ServiceResult<UserDetailsDto>> UpdateStatusAsync(
@@ -190,7 +190,7 @@ public sealed class UserService : IUserService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var updated = await _userRepository.GetDetailsByIdAsync(user.Id, cancellationToken);
-        return ServiceResult<UserDetailsDto>.Ok(updated ?? UserDetailsDto.FromEntity(user));
+        return ServiceResult<UserDetailsDto>.Ok(_mapper.Map<UserDetailsDto>(updated ?? user));
     }
 
     private static ServiceResult<T> ForwardFailure<T>(ServiceResult failure) => failure.StatusCode switch

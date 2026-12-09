@@ -1,9 +1,12 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
+using EventManagement.Application.Mappings;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
+using EventManagement.Domain.Inputs;
 
 namespace EventManagement.Application.Services;
 
@@ -33,6 +36,7 @@ public sealed class EventService : IEventService
     private readonly IEventImageStorage _eventImageStorage;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly IMapper _mapper;
 
     public EventService(
         IEventRepository eventRepository,
@@ -40,7 +44,8 @@ public sealed class EventService : IEventService
         ICurrentUserService currentUserService,
         IEventImageStorage eventImageStorage,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IMapper mapper)
     {
         _eventRepository = eventRepository;
         _categoryRepository = categoryRepository;
@@ -48,6 +53,7 @@ public sealed class EventService : IEventService
         _eventImageStorage = eventImageStorage;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<PagedResultDto<EventListItemDto>>> SearchAsync(
@@ -69,19 +75,23 @@ public sealed class EventService : IEventService
         };
 
         var visibility = GetReadVisibilityContext();
-        var pagedResult = await _eventRepository.SearchAsync(normalized, visibility, cancellationToken);
+        var pagedEvents = await _eventRepository.SearchAsync(normalized, visibility, cancellationToken);
 
-        return ServiceResult<PagedResultDto<EventListItemDto>>.Ok(pagedResult);
+        return ServiceResult<PagedResultDto<EventListItemDto>>.Ok(
+            _mapper.Map<PagedResultDto<EventListItemDto>>(pagedEvents));
     }
 
     public async Task<ServiceResult<EventDetailsDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var visibility = GetReadVisibilityContext();
-        var details = await _eventRepository.GetDetailsByIdAsync(id, visibility, cancellationToken);
-        if (details is null)
+        var entity = await _eventRepository.GetDetailsByIdAsync(id, visibility, cancellationToken);
+        if (entity is null)
         {
             return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
         }
+
+        var details = _mapper.Map<EventDetailsDto>(entity, opts =>
+            opts.Items[MappingProfile.CurrentUserIdContextKey] = visibility.CurrentUserId);
 
         return ServiceResult<EventDetailsDto>.Ok(details);
     }
@@ -101,32 +111,12 @@ public sealed class EventService : IEventService
             return ServiceResult<EventDetailsDto>.BadRequest(validationError);
         }
 
-        var title = request.Title.Trim();
-        var slug = await GenerateUniqueSlugAsync(title, excludeEventId: null, cancellationToken);
-        var venueName = NormalizeVenueName(request.VenueName, request.IsOnline);
-        var currency = NormalizeCurrency(request.Currency);
+        var input = _mapper.Map<CreateEventInput>(request);
+        NormalizeEventInput(input);
+        input.OrganizerId = organizerId;
+        input.Slug = await GenerateUniqueSlugAsync(input.Title, excludeEventId: null, cancellationToken);
 
-        var entity = new Event
-        {
-            CategoryId = request.CategoryId,
-            OrganizerId = organizerId,
-            Title = title,
-            Slug = slug,
-            Description = request.Description.Trim(),
-            VenueName = venueName,
-            Address = TrimOrNull(request.Address),
-            City = TrimOrNull(request.City),
-            IsOnline = request.IsOnline,
-            OnlineUrl = TrimOrNull(request.OnlineUrl),
-            StartAtUtc = request.StartAtUtc,
-            EndAtUtc = request.EndAtUtc,
-            RegistrationStartAtUtc = request.RegistrationStartAtUtc,
-            RegistrationEndAtUtc = request.RegistrationEndAtUtc,
-            Capacity = request.Capacity,
-            TicketPrice = request.TicketPrice,
-            Currency = currency,
-            Status = request.Status ?? EventStatus.Draft
-        };
+        var entity = _mapper.Map<Event>(input);
 
         await _eventRepository.AddAsync(entity, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -166,32 +156,14 @@ public sealed class EventService : IEventService
             return ServiceResult<EventDetailsDto>.BadRequest(validationError);
         }
 
-        var title = request.Title.Trim();
-        if (!string.Equals(existingEvent.Title, title, StringComparison.Ordinal))
+        var input = _mapper.Map<UpdateEventInput>(request);
+        NormalizeEventInput(input);
+        if (!string.Equals(existingEvent.Title, input.Title, StringComparison.Ordinal))
         {
-            existingEvent.Slug = await GenerateUniqueSlugAsync(title, excludeEventId: id, cancellationToken);
+            input.Slug = await GenerateUniqueSlugAsync(input.Title, excludeEventId: id, cancellationToken);
         }
 
-        existingEvent.CategoryId = request.CategoryId;
-        existingEvent.Title = title;
-        existingEvent.Description = request.Description.Trim();
-        existingEvent.VenueName = NormalizeVenueName(request.VenueName, request.IsOnline);
-        existingEvent.Address = TrimOrNull(request.Address);
-        existingEvent.City = TrimOrNull(request.City);
-        existingEvent.IsOnline = request.IsOnline;
-        existingEvent.OnlineUrl = TrimOrNull(request.OnlineUrl);
-        existingEvent.StartAtUtc = request.StartAtUtc;
-        existingEvent.EndAtUtc = request.EndAtUtc;
-        existingEvent.RegistrationStartAtUtc = request.RegistrationStartAtUtc;
-        existingEvent.RegistrationEndAtUtc = request.RegistrationEndAtUtc;
-        existingEvent.Capacity = request.Capacity;
-        existingEvent.TicketPrice = request.TicketPrice;
-        existingEvent.Currency = NormalizeCurrency(request.Currency);
-
-        if (request.Status.HasValue)
-        {
-            existingEvent.Status = request.Status.Value;
-        }
+        _mapper.Map(input, existingEvent);
 
         _eventRepository.Update(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -628,6 +600,17 @@ public sealed class EventService : IEventService
         }
 
         return candidate;
+    }
+
+    private static void NormalizeEventInput(EventInput input)
+    {
+        input.Title = input.Title.Trim();
+        input.Description = input.Description.Trim();
+        input.VenueName = NormalizeVenueName(input.VenueName, input.IsOnline);
+        input.Address = TrimOrNull(input.Address);
+        input.City = TrimOrNull(input.City);
+        input.OnlineUrl = TrimOrNull(input.OnlineUrl);
+        input.Currency = NormalizeCurrency(input.Currency);
     }
 
     private static string NormalizeVenueName(string venueName, bool isOnline)

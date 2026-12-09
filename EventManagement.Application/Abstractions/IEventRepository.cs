@@ -6,12 +6,12 @@ namespace EventManagement.Application.Abstractions;
 
 public interface IEventRepository : IRepository<Event>
 {
-    Task<EventDetailsDto?> GetDetailsByIdAsync(
+    Task<Event?> GetDetailsByIdAsync(
         Guid id,
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default);
 
-    Task<PagedResultDto<EventListItemDto>> SearchAsync(
+    Task<PagedResultDto<Event>> SearchAsync(
         EventQueryParameters query,
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default);

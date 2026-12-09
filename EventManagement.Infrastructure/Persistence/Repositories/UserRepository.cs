@@ -38,7 +38,7 @@ public sealed class UserRepository : EfRepository<User>, IUserRepository
     {
     }
 
-    public Task<PagedResultDto<UserSummaryDto>> SearchAsync(
+    public Task<PagedResultDto<User>> SearchAsync(
         UserQueryParameters query,
         CancellationToken cancellationToken = default)
     {
@@ -65,40 +65,17 @@ public sealed class UserRepository : EfRepository<User>, IUserRepository
             SortMap,
             DefaultSort);
 
-        return orderedQuery.ToPagedResultAsync(
-            query,
-            u => new UserSummaryDto
-            {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
-                PhoneNumber = u.PhoneNumber,
-                Role = u.Role,
-                IsActive = u.IsActive,
-                CreatedAt = u.CreatedAt
-            },
-            cancellationToken);
+        return orderedQuery.ToPagedResultAsync(query, cancellationToken);
     }
 
-    public Task<UserDetailsDto?> GetDetailsByIdAsync(
+    public Task<User?> GetDetailsByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
         return DbSet.AsNoTracking()
-            .Where(u => u.Id == id)
-            .Select(u => new UserDetailsDto
-            {
-                Id = u.Id,
-                FullName = u.FullName,
-                Email = u.Email,
-                PhoneNumber = u.PhoneNumber,
-                Role = u.Role,
-                IsActive = u.IsActive,
-                CreatedAt = u.CreatedAt,
-                LastModifiedAt = u.LastModifiedAt,
-                OrganizedEventsCount = u.OrganizedEvents.Count,
-                RegistrationsCount = u.Registrations.Count
-            })
-            .FirstOrDefaultAsync(cancellationToken);
+            .AsSplitQuery()
+            .Include(u => u.OrganizedEvents)
+            .Include(u => u.Registrations)
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
     }
 }

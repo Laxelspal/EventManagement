@@ -14,8 +14,8 @@ public interface IRegistrationRepository : IRepository<Registration>
     Task<Registration?> GetByTicketCodeWithEventAsync(string ticketCode, CancellationToken cancellationToken = default);
     Task<bool> HasActiveRegistrationAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default);
     Task<bool> ExistsByTicketCodeAsync(string ticketCode, CancellationToken cancellationToken = default);
-    Task<RegistrationDto?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default);
-    Task<PagedResultDto<RegistrationDto>> SearchAsync(
+    Task<Registration?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PagedResultDto<Registration>> SearchAsync(
         RegistrationQueryParameters query,
         RegistrationScope scope,
         CancellationToken cancellationToken = default);

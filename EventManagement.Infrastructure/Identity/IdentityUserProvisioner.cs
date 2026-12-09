@@ -1,7 +1,9 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Users;
 using EventManagement.Domain.Entities;
+using EventManagement.Domain.Inputs;
 using EventManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
@@ -18,15 +20,18 @@ public sealed class IdentityUserProvisioner : IIdentityUserProvisioner
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly ILogger<IdentityUserProvisioner> _logger;
+    private readonly IMapper _mapper;
 
     public IdentityUserProvisioner(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
-        ILogger<IdentityUserProvisioner> logger)
+        ILogger<IdentityUserProvisioner> logger,
+        IMapper mapper)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _logger = logger;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<User>> CreateUserAsync(
@@ -48,14 +53,12 @@ public sealed class IdentityUserProvisioner : IIdentityUserProvisioner
             return ServiceResult<User>.Conflict(DuplicateEmailMessage);
         }
 
-        var domainUser = new User
-        {
-            FullName = fullName,
-            Email = email,
-            PhoneNumber = phone,
-            Role = request.Role,
-            IsActive = true
-        };
+        var input = _mapper.Map<CreateUserInput>(request);
+        input.FullName = fullName;
+        input.Email = email;
+        input.PhoneNumber = phone;
+
+        var domainUser = _mapper.Map<User>(input);
 
         await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
         try

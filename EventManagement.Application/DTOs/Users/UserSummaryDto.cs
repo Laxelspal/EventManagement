@@ -1,4 +1,3 @@
-using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Users;
@@ -15,15 +14,4 @@ public sealed class UserSummaryDto
     public UserRole Role { get; init; }
     public bool IsActive { get; init; }
     public DateTime CreatedAt { get; init; }
-
-    public static UserSummaryDto FromEntity(User user) => new()
-    {
-        Id = user.Id,
-        FullName = user.FullName,
-        Email = user.Email,
-        PhoneNumber = user.PhoneNumber,
-        Role = user.Role,
-        IsActive = user.IsActive,
-        CreatedAt = user.CreatedAt
-    };
 }

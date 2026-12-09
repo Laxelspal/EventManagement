@@ -1,3 +1,4 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
@@ -19,6 +20,7 @@ public sealed class PaymentService : IPaymentService
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly IMapper _mapper;
 
     public PaymentService(
         IPaymentRepository paymentRepository,
@@ -26,7 +28,8 @@ public sealed class PaymentService : IPaymentService
         IPaymentSimulator paymentSimulator,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IMapper mapper)
     {
         _paymentRepository = paymentRepository;
         _registrationRepository = registrationRepository;
@@ -34,6 +37,7 @@ public sealed class PaymentService : IPaymentService
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<PaymentDto>> SimulateAsync(
@@ -91,7 +95,7 @@ public sealed class PaymentService : IPaymentService
                 var existing = await _paymentRepository.GetByIdempotencyKeyAsync(registration.Id, idempotencyKey, ct);
                 if (existing is not null)
                 {
-                    return ServiceResult<PaymentDto>.Ok(existing);
+                    return ServiceResult<PaymentDto>.Ok(_mapper.Map<PaymentDto>(existing));
                 }
             }
 
@@ -174,7 +178,7 @@ public sealed class PaymentService : IPaymentService
             await _unitOfWork.SaveChangesAsync(ct);
 
             var details = await _paymentRepository.GetDetailsByIdAsync(payment.Id, ct);
-            return ServiceResult<PaymentDto>.Created(details!);
+            return ServiceResult<PaymentDto>.Created(_mapper.Map<PaymentDto>(details!));
         }, cancellationToken);
     }
 
@@ -187,18 +191,18 @@ public sealed class PaymentService : IPaymentService
             return ServiceResult<PaymentDto>.Unauthorized("Authentication is required.");
         }
 
-        var record = await _paymentRepository.GetAccessRecordByIdAsync(id, cancellationToken);
-        if (record is null)
+        var payment = await _paymentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        if (payment is null)
         {
             return ServiceResult<PaymentDto>.NotFound($"Payment '{id}' was not found.");
         }
 
-        if (!CanAccessRegistrationPayments(currentUserId, record.Payment.UserId, record.EventOrganizerId))
+        if (!CanAccessRegistrationPayments(currentUserId, payment.Registration.UserId, payment.Registration.Event.OrganizerId))
         {
             return ServiceResult<PaymentDto>.Forbidden("You do not have permission to view this payment.");
         }
 
-        return ServiceResult<PaymentDto>.Ok(record.Payment);
+        return ServiceResult<PaymentDto>.Ok(_mapper.Map<PaymentDto>(payment));
     }
 
     public async Task<ServiceResult<IReadOnlyList<PaymentDto>>> GetByRegistrationIdAsync(
@@ -223,7 +227,7 @@ public sealed class PaymentService : IPaymentService
         }
 
         var history = await _paymentRepository.GetHistoryByRegistrationIdAsync(registrationId, cancellationToken);
-        return ServiceResult<IReadOnlyList<PaymentDto>>.Ok(history);
+        return ServiceResult<IReadOnlyList<PaymentDto>>.Ok(_mapper.Map<IReadOnlyList<PaymentDto>>(history));
     }
 
     public async Task<ServiceResult<PagedResultDto<PaymentDto>>> GetMyPaymentsAsync(
@@ -241,7 +245,7 @@ public sealed class PaymentService : IPaymentService
             new PaymentScope(UserId: currentUserId),
             cancellationToken);
 
-        return ServiceResult<PagedResultDto<PaymentDto>>.Ok(paged);
+        return ServiceResult<PagedResultDto<PaymentDto>>.Ok(_mapper.Map<PagedResultDto<PaymentDto>>(paged));
     }
 
     public async Task<ServiceResult<PagedResultDto<PaymentDto>>> SearchAsync(
@@ -259,7 +263,7 @@ public sealed class PaymentService : IPaymentService
             new PaymentScope(),
             cancellationToken);
 
-        return ServiceResult<PagedResultDto<PaymentDto>>.Ok(paged);
+        return ServiceResult<PagedResultDto<PaymentDto>>.Ok(_mapper.Map<PagedResultDto<PaymentDto>>(paged));
     }
 
     public async Task RefundRegistrationPaymentsAsync(

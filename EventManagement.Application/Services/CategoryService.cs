@@ -1,8 +1,10 @@
+using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Categories;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
+using EventManagement.Domain.Inputs;
 
 namespace EventManagement.Application.Services;
 
@@ -11,15 +13,18 @@ public sealed class CategoryService : ICategoryService
     private readonly ICategoryRepository _categoryRepository;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IMapper _mapper;
 
     public CategoryService(
         ICategoryRepository categoryRepository,
         ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IMapper mapper)
     {
         _categoryRepository = categoryRepository;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
+        _mapper = mapper;
     }
 
     public async Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(
@@ -28,7 +33,7 @@ public sealed class CategoryService : ICategoryService
     {
         var effectiveIncludeInactive = includeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin));
         var categories = await _categoryRepository.ListAsync(effectiveIncludeInactive, cancellationToken);
-        return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(categories.Select(MapToDto).ToList());
+        return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(_mapper.Map<IReadOnlyList<CategoryDto>>(categories));
     }
 
     public async Task<ServiceResult<CategoryDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -39,7 +44,7 @@ public sealed class CategoryService : ICategoryService
             return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
         }
 
-        return ServiceResult<CategoryDto>.Ok(MapToDto(category));
+        return ServiceResult<CategoryDto>.Ok(_mapper.Map<CategoryDto>(category));
     }
 
     public async Task<ServiceResult<CategoryDto>> CreateAsync(
@@ -60,18 +65,17 @@ public sealed class CategoryService : ICategoryService
         }
 
         var (name, slug, description) = normalized.Data;
-        var category = new Category
-        {
-            Name = name,
-            Slug = slug,
-            Description = description,
-            IsActive = true
-        };
+        var input = _mapper.Map<CreateCategoryInput>(request);
+        input.Name = name;
+        input.Slug = slug;
+        input.Description = description;
+
+        var category = _mapper.Map<Category>(input);
 
         await _categoryRepository.AddAsync(category, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return ServiceResult<CategoryDto>.Created(MapToDto(category));
+        return ServiceResult<CategoryDto>.Created(_mapper.Map<CategoryDto>(category));
     }
 
     public async Task<ServiceResult<CategoryDto>> UpdateAsync(
@@ -99,15 +103,17 @@ public sealed class CategoryService : ICategoryService
         }
 
         var (name, slug, description) = normalized.Data;
-        category.Name = name;
-        category.Slug = slug;
-        category.Description = description;
-        category.IsActive = request.IsActive;
+        var input = _mapper.Map<UpdateCategoryInput>(request);
+        input.Name = name;
+        input.Slug = slug;
+        input.Description = description;
+
+        _mapper.Map(input, category);
 
         _categoryRepository.Update(category);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return ServiceResult<CategoryDto>.Ok(MapToDto(category));
+        return ServiceResult<CategoryDto>.Ok(_mapper.Map<CategoryDto>(category));
     }
 
     public async Task<ServiceResult> DeactivateAsync(Guid id, CancellationToken cancellationToken = default)
@@ -180,14 +186,4 @@ public sealed class CategoryService : ICategoryService
         var description = string.IsNullOrWhiteSpace(rawDescription) ? null : rawDescription.Trim();
         return ServiceResult<(string, string, string?)>.Ok((name, slug, description));
     }
-
-    private static CategoryDto MapToDto(Category category) => new()
-    {
-        Id = category.Id,
-        Name = category.Name,
-        Slug = category.Slug,
-        Description = category.Description,
-        IsActive = category.IsActive,
-        CreatedAt = category.CreatedAt
-    };
 }
