@@ -190,11 +190,11 @@ public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepositor
         payments = payments.ApplySearch(
             query.Search,
             pattern => p =>
-                (p.TransactionReference != null && EF.Functions.Like(p.TransactionReference, pattern)) ||
-                EF.Functions.Like(p.Registration.TicketCode, pattern) ||
-                EF.Functions.Like(p.Registration.Event.Title, pattern) ||
-                EF.Functions.Like(p.Registration.User.FullName, pattern) ||
-                EF.Functions.Like(p.Registration.User.Email, pattern));
+                (p.TransactionReference != null && EF.Functions.Like(p.TransactionReference, pattern, QueryableExtensions.LikeEscapeChar)) ||
+                EF.Functions.Like(p.Registration.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(p.Registration.Event.Title, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(p.Registration.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(p.Registration.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
 
         return payments
             .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)

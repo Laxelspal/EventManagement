@@ -61,6 +61,53 @@ public sealed class UsersApiTests
         Assert.Equal(factory.AttendeeId, inactive.Data.Items[0].Id);
     }
 
+    [Fact]
+    public async Task GetUsers_Search_Escapes_Sql_Like_Wildcards_Literally()
+    {
+        await using var factory = await CreateFactoryAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.DomainUsers.AddRange(
+                new EventManagement.Domain.Entities.User
+                {
+                    FullName = "John_Doe 50% [VIP]",
+                    Email = "john_doe@test.local",
+                    Role = UserRole.Attendee
+                },
+                new EventManagement.Domain.Entities.User
+                {
+                    FullName = "JohnXDoe 500 VIP",
+                    Email = "johnxdoe@test.local",
+                    Role = UserRole.Attendee
+                });
+            await db.SaveChangesAsync();
+        }
+
+        // Underscore must match literally, not as a single-character wildcard
+        var underscoreSearch = await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<UserSummaryDto>>>(
+            $"/api/users?search={Uri.EscapeDataString("john_doe")}");
+        Assert.True(underscoreSearch!.Success);
+        Assert.Equal(1, underscoreSearch.Data!.TotalCount);
+        Assert.Equal("john_doe@test.local", Assert.Single(underscoreSearch.Data.Items).Email);
+
+        // Percent sign must match literally, not as a multi-character wildcard
+        var percentSearch = await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<UserSummaryDto>>>(
+            $"/api/users?search={Uri.EscapeDataString("50%")}");
+        Assert.True(percentSearch!.Success);
+        Assert.Equal(1, percentSearch.Data!.TotalCount);
+        Assert.Equal("john_doe@test.local", Assert.Single(percentSearch.Data.Items).Email);
+
+        // Opening bracket must match literally
+        var bracketSearch = await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<UserSummaryDto>>>(
+            $"/api/users?search={Uri.EscapeDataString("[VIP]")}");
+        Assert.True(bracketSearch!.Success);
+        Assert.Equal(1, bracketSearch.Data!.TotalCount);
+        Assert.Equal("john_doe@test.local", Assert.Single(bracketSearch.Data.Items).Email);
+    }
+
     [Theory]
     [InlineData(UserRole.Attendee)]
     [InlineData(UserRole.Organizer)]

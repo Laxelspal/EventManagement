@@ -81,9 +81,9 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
         attendances = attendances.ApplySearch(
             query.Search,
             pattern => a =>
-                EF.Functions.Like(a.Registration.TicketCode, pattern) ||
-                EF.Functions.Like(a.Registration.User.FullName, pattern) ||
-                EF.Functions.Like(a.Registration.User.Email, pattern));
+                EF.Functions.Like(a.Registration.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(a.Registration.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(a.Registration.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
 
         return attendances
             .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)

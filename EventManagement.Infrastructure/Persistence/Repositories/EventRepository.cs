@@ -150,7 +150,7 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
         CancellationToken cancellationToken = default)
     {
         var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility)
-            .ApplySearch(query.Search, pattern => e => EF.Functions.Like(e.Title, pattern));
+            .ApplySearch(query.Search, pattern => e => EF.Functions.Like(e.Title, pattern, QueryableExtensions.LikeEscapeChar));
 
         if (query.CategoryId.HasValue)
         {
@@ -160,9 +160,9 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
         eventsQuery = eventsQuery.ApplySearch(
             query.Location,
             locationPattern => e =>
-                EF.Functions.Like(e.VenueName, locationPattern) ||
-                (e.City != null && EF.Functions.Like(e.City, locationPattern)) ||
-                (e.Address != null && EF.Functions.Like(e.Address, locationPattern)));
+                EF.Functions.Like(e.VenueName, locationPattern, QueryableExtensions.LikeEscapeChar) ||
+                (e.City != null && EF.Functions.Like(e.City, locationPattern, QueryableExtensions.LikeEscapeChar)) ||
+                (e.Address != null && EF.Functions.Like(e.Address, locationPattern, QueryableExtensions.LikeEscapeChar)));
 
         if (query.FromDateUtc.HasValue)
         {

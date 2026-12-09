@@ -46,8 +46,8 @@ public sealed class UserRepository : EfRepository<User>, IUserRepository
             .ApplySearch(
                 query.Search,
                 pattern => u =>
-                    EF.Functions.Like(u.FullName, pattern) ||
-                    EF.Functions.Like(u.Email, pattern));
+                    EF.Functions.Like(u.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
+                    EF.Functions.Like(u.Email, pattern, QueryableExtensions.LikeEscapeChar));
 
         if (query.Role.HasValue)
         {

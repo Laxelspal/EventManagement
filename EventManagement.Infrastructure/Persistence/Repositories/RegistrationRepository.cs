@@ -132,10 +132,10 @@ public sealed class RegistrationRepository : EfRepository<Registration>, IRegist
         registrations = registrations.ApplySearch(
             query.Search,
             pattern => r =>
-                EF.Functions.Like(r.TicketCode, pattern) ||
-                EF.Functions.Like(r.Event.Title, pattern) ||
-                EF.Functions.Like(r.User.FullName, pattern) ||
-                EF.Functions.Like(r.User.Email, pattern));
+                EF.Functions.Like(r.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(r.Event.Title, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(r.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
+                EF.Functions.Like(r.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
 
         return registrations
             .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)

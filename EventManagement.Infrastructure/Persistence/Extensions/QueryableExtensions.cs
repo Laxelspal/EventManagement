@@ -6,8 +6,14 @@ namespace EventManagement.Infrastructure.Persistence.Extensions;
 
 public static class QueryableExtensions
 {
+    public const string LikeEscapeChar = "\\";
+
     public static string ToLikePattern(string input)
-        => $"%{input.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_")}%";
+        => $"%{input
+            .Replace("\\", "\\\\")
+            .Replace("%", "\\%")
+            .Replace("_", "\\_")
+            .Replace("[", "\\[")}%";
 
     public static IQueryable<T> ApplySearch<T>(
         this IQueryable<T> query,
