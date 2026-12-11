@@ -1,3 +1,4 @@
+using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Attendance;
 using EventManagement.Application.DTOs.Common;
@@ -9,28 +10,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendanceRepository
 {
-    private static readonly IReadOnlyDictionary<string, Func<IQueryable<Attendance>, bool, IOrderedQueryable<Attendance>>> SortMap =
-        new Dictionary<string, Func<IQueryable<Attendance>, bool, IOrderedQueryable<Attendance>>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["checkedinat"] = (q, desc) => desc
-                ? q.OrderByDescending(a => a.CheckedInAtUtc)
-                : q.OrderBy(a => a.CheckedInAtUtc),
-            ["checkedoutat"] = (q, desc) => desc
-                ? q.OrderByDescending(a => a.CheckedOutAtUtc)
-                : q.OrderBy(a => a.CheckedOutAtUtc),
-            ["attendeename"] = (q, desc) => desc
-                ? q.OrderByDescending(a => a.Registration.User.FullName)
-                : q.OrderBy(a => a.Registration.User.FullName),
-            ["status"] = (q, desc) => desc
-                ? q.OrderByDescending(a => a.Status).ThenByDescending(a => a.CheckedInAtUtc)
-                : q.OrderBy(a => a.Status).ThenBy(a => a.CheckedInAtUtc)
-        };
-
-    private static readonly Func<IQueryable<Attendance>, bool, IOrderedQueryable<Attendance>> DefaultSort =
-        (q, desc) => desc
-            ? q.OrderByDescending(a => a.CheckedInAtUtc)
-            : q.OrderBy(a => a.CheckedInAtUtc);
-
     public AttendanceRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
@@ -49,24 +28,19 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
         AttendanceQueryParameters query,
         CancellationToken cancellationToken = default)
     {
+        var search = query.GetNormalizedSearch();
+
         var attendances = QueryWithDetails()
-            .Where(a => a.Registration.EventId == eventId);
+            .Where(a => a.Registration.EventId == eventId)
+            .WhereIf(query.Status.HasValue, a => a.Status == query.Status!.Value)
+            .WhereIf(
+                search is not null,
+                a => a.Registration.TicketCode.Contains(search!) ||
+                     a.Registration.User.FullName.Contains(search!) ||
+                     a.Registration.User.Email.Contains(search!))
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
 
-        if (query.Status.HasValue)
-        {
-            attendances = attendances.Where(a => a.Status == query.Status.Value);
-        }
-
-        attendances = attendances.ApplySearch(
-            query.Search,
-            pattern => a =>
-                EF.Functions.Like(a.Registration.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(a.Registration.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(a.Registration.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
-
-        return attendances
-            .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)
-            .ToPagedResultAsync(query, cancellationToken);
+        return attendances.ToPagedResultAsync(query, cancellationToken);
     }
 
     private IQueryable<Attendance> QueryWithDetails()

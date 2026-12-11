@@ -12,7 +12,7 @@ import type {
   UserSummary,
 } from '../types/api.types'
 
-export type UserSortField = 'createdAt' | 'fullName' | 'email' | 'role' | 'isActive'
+export type UserSortField = 'CreatedAt' | 'FullName' | 'Email' | 'Role' | 'IsActive'
 
 export function useUserManagement() {
   const { user: currentUser } = useAuth()
@@ -43,7 +43,7 @@ export function useUserManagement() {
     setFilters,
     refetch,
   } = usePaginatedQuery<UserSummary, UserQueryParams>(fetchUsers, {
-    SortBy: 'createdAt',
+    SortBy: 'CreatedAt desc',
     IsDescending: true,
     Take: 10,
   })
@@ -80,14 +80,8 @@ export function useUserManagement() {
   }, [setFilters])
 
   const toggleSort = useCallback(
-    (field: UserSortField) => {
-      if (query.SortBy === field) {
-        setSort(field, !query.IsDescending)
-      } else {
-        setSort(field, false)
-      }
-    },
-    [query.SortBy, query.IsDescending, setSort],
+    (field: UserSortField) => setSort(field),
+    [setSort],
   )
 
   const openUserModal = useCallback((id: string, mode: UserModalMode) => {
@@ -154,7 +148,7 @@ export function useUserManagement() {
     search: query.Search ?? '',
     roleFilter: query.Role,
     statusFilter: query.IsActive,
-    sortBy: (query.SortBy ?? 'createdAt') as UserSortField,
+    sortBy: (query.SortBy?.split(' ')[0] ?? 'CreatedAt') as UserSortField,
     isDescending: Boolean(query.IsDescending),
     loading,
     error,

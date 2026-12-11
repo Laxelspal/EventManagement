@@ -1,3 +1,4 @@
+using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
@@ -10,31 +11,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class EventRepository : EfRepository<Event>, IEventRepository
 {
-    private static readonly IReadOnlyDictionary<string, Func<IQueryable<Event>, bool, IOrderedQueryable<Event>>> SortMap =
-        new Dictionary<string, Func<IQueryable<Event>, bool, IOrderedQueryable<Event>>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["title"] = (q, desc) => desc
-                ? q.OrderByDescending(e => e.Title).ThenByDescending(e => e.StartAtUtc)
-                : q.OrderBy(e => e.Title).ThenBy(e => e.StartAtUtc),
-            ["price"] = (q, desc) => desc
-                ? q.OrderByDescending(e => (double)e.TicketPrice).ThenByDescending(e => e.StartAtUtc)
-                : q.OrderBy(e => (double)e.TicketPrice).ThenBy(e => e.StartAtUtc),
-            ["ticketprice"] = (q, desc) => desc
-                ? q.OrderByDescending(e => (double)e.TicketPrice).ThenByDescending(e => e.StartAtUtc)
-                : q.OrderBy(e => (double)e.TicketPrice).ThenBy(e => e.StartAtUtc),
-            ["createdat"] = (q, desc) => desc
-                ? q.OrderByDescending(e => e.CreatedAt)
-                : q.OrderBy(e => e.CreatedAt),
-            ["capacity"] = (q, desc) => desc
-                ? q.OrderByDescending(e => e.Capacity).ThenByDescending(e => e.StartAtUtc)
-                : q.OrderBy(e => e.Capacity).ThenBy(e => e.StartAtUtc)
-        };
-
-    private static readonly Func<IQueryable<Event>, bool, IOrderedQueryable<Event>> DefaultSort =
-        (q, desc) => desc
-            ? q.OrderByDescending(e => e.StartAtUtc)
-            : q.OrderBy(e => e.StartAtUtc);
-
     public EventRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
@@ -57,45 +33,25 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
         EventVisibilityContext visibility,
         CancellationToken cancellationToken = default)
     {
+        var search = query.GetNormalizedSearch();
+        var location = string.IsNullOrWhiteSpace(query.Location) ? null : query.Location.Trim();
+
         var eventsQuery = ApplyVisibilityFilter(DbSet.AsNoTracking(), visibility)
             .Include(e => e.Category)
             .Include(e => e.Organizer)
-            .ApplySearch(query.Search, pattern => e => EF.Functions.Like(e.Title, pattern, QueryableExtensions.LikeEscapeChar));
+            .WhereIf(search is not null, e => e.Title.Contains(search!))
+            .WhereIf(query.CategoryId.HasValue, e => e.CategoryId == query.CategoryId!.Value)
+            .WhereIf(
+                location is not null,
+                e => e.VenueName.Contains(location!) ||
+                     (e.City != null && e.City.Contains(location!)) ||
+                     (e.Address != null && e.Address.Contains(location!)))
+            .WhereIf(query.FromDateUtc.HasValue, e => e.StartAtUtc >= query.FromDateUtc!.Value)
+            .WhereIf(query.ToDateUtc.HasValue, e => e.StartAtUtc <= query.ToDateUtc!.Value)
+            .WhereIf(query.Status.HasValue, e => e.Status == query.Status!.Value)
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
 
-        if (query.CategoryId.HasValue)
-        {
-            eventsQuery = eventsQuery.Where(e => e.CategoryId == query.CategoryId.Value);
-        }
-
-        eventsQuery = eventsQuery.ApplySearch(
-            query.Location,
-            locationPattern => e =>
-                EF.Functions.Like(e.VenueName, locationPattern, QueryableExtensions.LikeEscapeChar) ||
-                (e.City != null && EF.Functions.Like(e.City, locationPattern, QueryableExtensions.LikeEscapeChar)) ||
-                (e.Address != null && EF.Functions.Like(e.Address, locationPattern, QueryableExtensions.LikeEscapeChar)));
-
-        if (query.FromDateUtc.HasValue)
-        {
-            eventsQuery = eventsQuery.Where(e => e.StartAtUtc >= query.FromDateUtc.Value);
-        }
-
-        if (query.ToDateUtc.HasValue)
-        {
-            eventsQuery = eventsQuery.Where(e => e.StartAtUtc <= query.ToDateUtc.Value);
-        }
-
-        if (query.Status.HasValue)
-        {
-            eventsQuery = eventsQuery.Where(e => e.Status == query.Status.Value);
-        }
-
-        var orderedQuery = eventsQuery.ApplySorting(
-            query.SortBy,
-            query.IsDescending,
-            SortMap,
-            DefaultSort);
-
-        return orderedQuery.ToPagedResultAsync(query, cancellationToken);
+        return eventsQuery.ToPagedResultAsync(query, cancellationToken);
     }
 
     public Task<bool> ExistsBySlugAsync(

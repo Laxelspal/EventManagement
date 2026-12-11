@@ -68,7 +68,7 @@ public sealed class EventService : IEventService
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
             Status = query.Status,
-            SortBy = query.GetNormalizedSortBy("startAt"),
+            SortBy = query.GetNormalizedSortBy(),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()

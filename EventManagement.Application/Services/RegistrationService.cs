@@ -242,8 +242,6 @@ public sealed class RegistrationService : IRegistrationService
 
     private static RegistrationQueryParameters NormalizeQuery(RegistrationQueryParameters query)
     {
-        var hasExplicitSort = !string.IsNullOrWhiteSpace(query.SortBy);
-
         return new RegistrationQueryParameters
         {
             Search = query.GetNormalizedSearch(),
@@ -251,8 +249,8 @@ public sealed class RegistrationService : IRegistrationService
             EventId = query.EventId,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy("registeredAt"),
-            IsDescending = hasExplicitSort ? query.IsDescending : true,
+            SortBy = query.GetNormalizedSortBy(),
+            IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()
         };

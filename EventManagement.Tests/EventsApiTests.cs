@@ -299,7 +299,7 @@ public sealed class EventsApiTests
         // Search + category + location + date filter + price desc sort + pagination
         var from = Uri.EscapeDataString(DateTime.UtcNow.AddDays(6).ToString("O"));
         var to = Uri.EscapeDataString(DateTime.UtcNow.AddDays(18).ToString("O"));
-        var url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&isDescending=true&skip=0&take=1";
+        var url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=TicketPrice%20desc&skip=0&take=1";
 
         var page1Envelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>(url);
         Assert.NotNull(page1Envelope);
@@ -312,7 +312,7 @@ public sealed class EventsApiTests
         Assert.Equal("Cloud Summit B", page1.Items[0].Title);
         Assert.Equal(150m, page1.Items[0].TicketPrice);
 
-        var page2Url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=price&isDescending=true&skip=1&take=1";
+        var page2Url = $"/api/events?search=Cloud&categoryId={techCat.Id}&location=Seattle&fromDateUtc={from}&toDateUtc={to}&sortBy=TicketPrice%20desc&skip=1&take=1";
         var page2Envelope = await guestClient.GetFromJsonAsync<ApiResponse<PagedResultDto<EventListItemDto>>>(page2Url);
         Assert.True(page2Envelope!.Success);
         Assert.Null(page2Envelope.Error);

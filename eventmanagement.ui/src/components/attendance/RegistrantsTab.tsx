@@ -106,7 +106,7 @@ export function RegistrantsTab({
   } = usePaginatedQuery<RegistrationItem, RegistrationQueryParams>(
     fetchRegistrations,
     {
-      SortBy: 'registeredAt',
+      SortBy: 'RegisteredAtUtc desc',
       IsDescending: true,
       Take: 10,
     },
@@ -173,7 +173,7 @@ export function RegistrantsTab({
     {
       key: 'attendee',
       header: 'Attendee',
-      sortKey: 'attendeeName',
+      sortKey: 'User.FullName',
       render: (row) => (
         <div className="flex items-center gap-3">
           <Avatar
@@ -203,7 +203,7 @@ export function RegistrantsTab({
     {
       key: 'status',
       header: 'Status',
-      sortKey: 'status',
+      sortKey: 'Status',
       render: (row) => {
         const badge =
           REGISTRATION_STATUS_BADGES[row.status] ??
@@ -227,7 +227,7 @@ export function RegistrantsTab({
     {
       key: 'registeredAt',
       header: 'Registered At',
-      sortKey: 'registeredAt',
+      sortKey: 'RegisteredAtUtc',
       render: (row) => (
         <span className="whitespace-nowrap text-slate-700">
           {formatDateTime(row.registeredAtUtc)}

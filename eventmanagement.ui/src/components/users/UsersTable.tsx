@@ -165,7 +165,7 @@ export function UsersTable({
             <tr>
               <SortableHeaderCell
                 label="User"
-                field="fullName"
+                field="FullName"
                 activeField={sortBy}
                 isDescending={isDescending}
                 onToggle={onToggleSort}
@@ -178,21 +178,21 @@ export function UsersTable({
               </th>
               <SortableHeaderCell
                 label="Role"
-                field="role"
+                field="Role"
                 activeField={sortBy}
                 isDescending={isDescending}
                 onToggle={onToggleSort}
               />
               <SortableHeaderCell
                 label="Status"
-                field="isActive"
+                field="IsActive"
                 activeField={sortBy}
                 isDescending={isDescending}
                 onToggle={onToggleSort}
               />
               <SortableHeaderCell
                 label="Joined"
-                field="createdAt"
+                field="CreatedAt"
                 activeField={sortBy}
                 isDescending={isDescending}
                 onToggle={onToggleSort}

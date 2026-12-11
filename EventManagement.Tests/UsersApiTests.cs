@@ -25,7 +25,7 @@ public sealed class UsersApiTests
 
         // Seeded users: Admin, Organizer Alpha, Organizer Beta, Attendee User (4 total)
         var page1 = await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<UserSummaryDto>>>(
-            "/api/users?skip=0&take=2&sortBy=fullName&isDescending=false");
+            "/api/users?skip=0&take=2&sortBy=FullName%20asc");
 
         Assert.NotNull(page1);
         Assert.True(page1!.Success);

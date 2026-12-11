@@ -438,7 +438,7 @@ public sealed class PaymentsApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await organizerAClient.GetAsync("/api/payments")).StatusCode);
 
         var adminSearch = await adminClient.GetFromJsonAsync<ApiResponse<PagedResultDto<PaymentDto>>>(
-            $"/api/payments?status={(int)PaymentStatus.Succeeded}&sortBy=amount&isDescending=true&take=10&skip=0");
+            $"/api/payments?status={(int)PaymentStatus.Succeeded}&sortBy=Amount%20desc&take=10&skip=0");
         Assert.True(adminSearch!.Success);
         Assert.Equal(1, adminSearch.Data!.TotalCount);
         Assert.Single(adminSearch.Data.Items);

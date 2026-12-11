@@ -1,3 +1,4 @@
+using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Registrations;
@@ -10,25 +11,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class RegistrationRepository : EfRepository<Registration>, IRegistrationRepository
 {
-    private static readonly IReadOnlyDictionary<string, Func<IQueryable<Registration>, bool, IOrderedQueryable<Registration>>> SortMap =
-        new Dictionary<string, Func<IQueryable<Registration>, bool, IOrderedQueryable<Registration>>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["status"] = (q, desc) => desc
-                ? q.OrderByDescending(r => r.Status).ThenByDescending(r => r.RegisteredAtUtc)
-                : q.OrderBy(r => r.Status).ThenBy(r => r.RegisteredAtUtc),
-            ["eventstartat"] = (q, desc) => desc
-                ? q.OrderByDescending(r => r.Event.StartAtUtc)
-                : q.OrderBy(r => r.Event.StartAtUtc),
-            ["attendeename"] = (q, desc) => desc
-                ? q.OrderByDescending(r => r.User.FullName)
-                : q.OrderBy(r => r.User.FullName)
-        };
-
-    private static readonly Func<IQueryable<Registration>, bool, IOrderedQueryable<Registration>> DefaultSort =
-        (q, desc) => desc
-            ? q.OrderByDescending(r => r.RegisteredAtUtc)
-            : q.OrderBy(r => r.RegisteredAtUtc);
-
     public RegistrationRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
@@ -76,45 +58,24 @@ public sealed class RegistrationRepository : EfRepository<Registration>, IRegist
         RegistrationScope scope,
         CancellationToken cancellationToken = default)
     {
-        var registrations = QueryWithDetails();
-
-        if (scope.UserId.HasValue)
-        {
-            registrations = registrations.Where(r => r.UserId == scope.UserId.Value);
-        }
-
+        var search = query.GetNormalizedSearch();
         var eventFilter = scope.EventId ?? query.EventId;
-        if (eventFilter.HasValue)
-        {
-            registrations = registrations.Where(r => r.EventId == eventFilter.Value);
-        }
 
-        if (query.Status.HasValue)
-        {
-            registrations = registrations.Where(r => r.Status == query.Status.Value);
-        }
+        var registrations = QueryWithDetails()
+            .WhereIf(scope.UserId.HasValue, r => r.UserId == scope.UserId!.Value)
+            .WhereIf(eventFilter.HasValue, r => r.EventId == eventFilter!.Value)
+            .WhereIf(query.Status.HasValue, r => r.Status == query.Status!.Value)
+            .WhereIf(query.FromDateUtc.HasValue, r => r.RegisteredAtUtc >= query.FromDateUtc!.Value)
+            .WhereIf(query.ToDateUtc.HasValue, r => r.RegisteredAtUtc <= query.ToDateUtc!.Value)
+            .WhereIf(
+                search is not null,
+                r => r.TicketCode.Contains(search!) ||
+                     r.Event.Title.Contains(search!) ||
+                     r.User.FullName.Contains(search!) ||
+                     r.User.Email.Contains(search!))
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
 
-        if (query.FromDateUtc.HasValue)
-        {
-            registrations = registrations.Where(r => r.RegisteredAtUtc >= query.FromDateUtc.Value);
-        }
-
-        if (query.ToDateUtc.HasValue)
-        {
-            registrations = registrations.Where(r => r.RegisteredAtUtc <= query.ToDateUtc.Value);
-        }
-
-        registrations = registrations.ApplySearch(
-            query.Search,
-            pattern => r =>
-                EF.Functions.Like(r.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(r.Event.Title, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(r.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(r.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
-
-        return registrations
-            .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)
-            .ToPagedResultAsync(query, cancellationToken);
+        return registrations.ToPagedResultAsync(query, cancellationToken);
     }
 
     private IQueryable<Registration> QueryWithDetails()

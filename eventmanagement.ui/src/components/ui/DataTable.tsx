@@ -65,8 +65,9 @@ export function DataTable<T>({
               const isSortable = Boolean(col.sortKey && onSortChange)
               const isActiveSort =
                 isSortable &&
-                Boolean(sortBy) &&
-                sortBy!.toLowerCase() === col.sortKey!.toLowerCase()
+                (sortBy === col.sortKey ||
+                  sortBy === `${col.sortKey} asc` ||
+                  sortBy === `${col.sortKey} desc`)
 
               const ariaSort: 'ascending' | 'descending' | 'none' | undefined =
                 isSortable

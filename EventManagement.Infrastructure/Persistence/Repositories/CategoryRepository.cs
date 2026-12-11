@@ -1,5 +1,6 @@
 using EventManagement.Application.Abstractions;
 using EventManagement.Domain.Entities;
+using EventManagement.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace EventManagement.Infrastructure.Persistence.Repositories;
@@ -14,13 +15,8 @@ public sealed class CategoryRepository : EfRepository<Category>, ICategoryReposi
         bool includeInactive,
         CancellationToken cancellationToken = default)
     {
-        var query = DbSet.AsNoTracking();
-        if (!includeInactive)
-        {
-            query = query.Where(c => c.IsActive);
-        }
-
-        return await query
+        return await DbSet.AsNoTracking()
+            .WhereIf(!includeInactive, c => c.IsActive)
             .OrderBy(c => c.Name)
             .ToListAsync(cancellationToken);
     }

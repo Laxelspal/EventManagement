@@ -10,7 +10,7 @@ import {
 } from '../types/api.types'
 
 export const EVENTS_BATCH_SIZE = 12
-const DEFAULT_SORT_BY = 'startAt'
+const DEFAULT_SORT_BY = 'StartAtUtc'
 const DEFAULT_IS_DESCENDING = false
 const CACHE_STORAGE_KEY = 'events:infinite-list-cache:v1'
 
@@ -345,7 +345,9 @@ export function useInfiniteEvents(
         FromDateUtc: toUtcBoundaryIso(fromDate, 'start'),
         ToDateUtc: toUtcBoundaryIso(toDate, 'end'),
         Status: status,
-        SortBy: sortBy,
+        SortBy: sortBy.includes(' ')
+          ? sortBy
+          : `${sortBy} ${isDescending ? 'desc' : 'asc'}`,
         IsDescending: isDescending,
         Skip: offset,
         Take: EVENTS_BATCH_SIZE,

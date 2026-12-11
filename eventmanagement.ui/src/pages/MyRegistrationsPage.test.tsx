@@ -122,7 +122,7 @@ describe('MyRegistrationsPage', () => {
     await waitFor(() => {
       expect(registrationsService.getMyRegistrations).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          SortBy: 'eventStartAt',
+          SortBy: 'Event.StartAtUtc asc',
           IsDescending: false,
           Skip: 0,
         }),
@@ -139,7 +139,7 @@ describe('MyRegistrationsPage', () => {
     await waitFor(() => {
       expect(registrationsService.getMyRegistrations).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          SortBy: 'eventStartAt',
+          SortBy: 'Event.StartAtUtc desc',
           IsDescending: true,
           Skip: 0,
         }),

@@ -180,7 +180,7 @@ public sealed class AttendanceApiTests
         })).StatusCode);
 
         // Paginated request: Take=1 should still report TotalCount=2
-        var pagedResp = await ownerClient.GetAsync($"/api/events/{ev.Id}/attendance?skip=0&take=1&sortBy=attendeeName");
+        var pagedResp = await ownerClient.GetAsync($"/api/events/{ev.Id}/attendance?skip=0&take=1&sortBy=CheckedInAtUtc%20asc");
         Assert.Equal(HttpStatusCode.OK, pagedResp.StatusCode);
         var paged = (await pagedResp.Content.ReadFromJsonAsync<ApiResponse<PagedResultDto<AttendanceDto>>>())!.Data!;
         Assert.Equal(2, paged.TotalCount);

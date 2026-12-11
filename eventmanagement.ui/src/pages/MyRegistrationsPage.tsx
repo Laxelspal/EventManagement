@@ -85,7 +85,7 @@ export function MyRegistrationsPage() {
   } = usePaginatedQuery<RegistrationItem, RegistrationQueryParams>(
     fetchMyRegistrations,
     {
-      SortBy: 'registeredAt',
+      SortBy: 'RegisteredAtUtc desc',
       IsDescending: true,
       Take: 10,
     },
@@ -125,7 +125,7 @@ export function MyRegistrationsPage() {
     {
       key: 'eventStart',
       header: 'Event Starts',
-      sortKey: 'eventStartAt',
+      sortKey: 'Event.StartAtUtc',
       render: (row) => (
         <span className="whitespace-nowrap text-slate-700">
           {formatDateTime(row.eventStartAtUtc)}
@@ -144,7 +144,7 @@ export function MyRegistrationsPage() {
     {
       key: 'status',
       header: 'Status',
-      sortKey: 'status',
+      sortKey: 'Status',
       render: (row) => {
         const badge =
           STATUS_BADGES[row.status] ?? STATUS_BADGES[RegistrationStatusValues.Pending]

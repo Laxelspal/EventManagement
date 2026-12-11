@@ -82,7 +82,7 @@ export function AttendanceTab({
   } = usePaginatedQuery<AttendanceItem, AttendanceQueryParams>(
     fetchAttendance,
     {
-      SortBy: 'checkedInAt',
+      SortBy: 'CheckedInAtUtc desc',
       IsDescending: true,
       Take: 10,
     },
@@ -133,7 +133,7 @@ export function AttendanceTab({
     {
       key: 'attendee',
       header: 'Attendee',
-      sortKey: 'attendeeName',
+      sortKey: 'Registration.User.FullName',
       render: (row) => (
         <div className="flex items-center gap-3">
           <Avatar
@@ -163,7 +163,7 @@ export function AttendanceTab({
     {
       key: 'status',
       header: 'Status',
-      sortKey: 'status',
+      sortKey: 'Status',
       render: (row) => {
         const badge =
           ATTENDANCE_STATUS_BADGES[row.status] ??
@@ -178,7 +178,7 @@ export function AttendanceTab({
     {
       key: 'checkedInAt',
       header: 'Checked In At',
-      sortKey: 'checkedInAt',
+      sortKey: 'CheckedInAtUtc',
       render: (row) => (
         <span className="whitespace-nowrap text-slate-700">
           {formatDateTime(row.checkedInAtUtc)}
@@ -188,7 +188,7 @@ export function AttendanceTab({
     {
       key: 'checkedOutAt',
       header: 'Checked Out At',
-      sortKey: 'checkedOutAt',
+      sortKey: 'CheckedOutAtUtc',
       render: (row) => (
         <span className="whitespace-nowrap text-slate-700">
           {formatDateTime(row.checkedOutAtUtc)}

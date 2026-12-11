@@ -1,3 +1,4 @@
+using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Payments;
@@ -10,28 +11,6 @@ namespace EventManagement.Infrastructure.Persistence.Repositories;
 
 public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepository
 {
-    private static readonly IReadOnlyDictionary<string, Func<IQueryable<Payment>, bool, IOrderedQueryable<Payment>>> SortMap =
-        new Dictionary<string, Func<IQueryable<Payment>, bool, IOrderedQueryable<Payment>>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["amount"] = (q, desc) => desc
-                ? q.OrderByDescending(p => (double)p.Amount).ThenByDescending(p => p.CreatedAt)
-                : q.OrderBy(p => (double)p.Amount).ThenBy(p => p.CreatedAt),
-            ["status"] = (q, desc) => desc
-                ? q.OrderByDescending(p => p.Status).ThenByDescending(p => p.CreatedAt)
-                : q.OrderBy(p => p.Status).ThenBy(p => p.CreatedAt),
-            ["method"] = (q, desc) => desc
-                ? q.OrderByDescending(p => p.Method).ThenByDescending(p => p.CreatedAt)
-                : q.OrderBy(p => p.Method).ThenBy(p => p.CreatedAt),
-            ["paidat"] = (q, desc) => desc
-                ? q.OrderByDescending(p => p.PaidAtUtc).ThenByDescending(p => p.CreatedAt)
-                : q.OrderBy(p => p.PaidAtUtc).ThenBy(p => p.CreatedAt)
-        };
-
-    private static readonly Func<IQueryable<Payment>, bool, IOrderedQueryable<Payment>> DefaultSort =
-        (q, desc) => desc
-            ? q.OrderByDescending(p => p.CreatedAt)
-            : q.OrderBy(p => p.CreatedAt);
-
     public PaymentRepository(AppDbContext dbContext) : base(dbContext)
     {
     }
@@ -84,55 +63,26 @@ public sealed class PaymentRepository : EfRepository<Payment>, IPaymentRepositor
         PaymentScope scope,
         CancellationToken cancellationToken = default)
     {
-        var payments = QueryWithDetails();
+        var search = query.GetNormalizedSearch();
 
-        if (scope.UserId.HasValue)
-        {
-            payments = payments.Where(p => p.Registration.UserId == scope.UserId.Value);
-        }
+        var payments = QueryWithDetails()
+            .WhereIf(scope.UserId.HasValue, p => p.Registration.UserId == scope.UserId!.Value)
+            .WhereIf(query.RegistrationId.HasValue, p => p.RegistrationId == query.RegistrationId!.Value)
+            .WhereIf(query.EventId.HasValue, p => p.Registration.EventId == query.EventId!.Value)
+            .WhereIf(query.Status.HasValue, p => p.Status == query.Status!.Value)
+            .WhereIf(query.Method.HasValue, p => p.Method == query.Method!.Value)
+            .WhereIf(query.FromDateUtc.HasValue, p => p.CreatedAt >= query.FromDateUtc!.Value)
+            .WhereIf(query.ToDateUtc.HasValue, p => p.CreatedAt <= query.ToDateUtc!.Value)
+            .WhereIf(
+                search is not null,
+                p => (p.TransactionReference != null && p.TransactionReference.Contains(search!)) ||
+                     p.Registration.TicketCode.Contains(search!) ||
+                     p.Registration.Event.Title.Contains(search!) ||
+                     p.Registration.User.FullName.Contains(search!) ||
+                     p.Registration.User.Email.Contains(search!))
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
 
-        if (query.RegistrationId.HasValue)
-        {
-            payments = payments.Where(p => p.RegistrationId == query.RegistrationId.Value);
-        }
-
-        if (query.EventId.HasValue)
-        {
-            payments = payments.Where(p => p.Registration.EventId == query.EventId.Value);
-        }
-
-        if (query.Status.HasValue)
-        {
-            payments = payments.Where(p => p.Status == query.Status.Value);
-        }
-
-        if (query.Method.HasValue)
-        {
-            payments = payments.Where(p => p.Method == query.Method.Value);
-        }
-
-        if (query.FromDateUtc.HasValue)
-        {
-            payments = payments.Where(p => p.CreatedAt >= query.FromDateUtc.Value);
-        }
-
-        if (query.ToDateUtc.HasValue)
-        {
-            payments = payments.Where(p => p.CreatedAt <= query.ToDateUtc.Value);
-        }
-
-        payments = payments.ApplySearch(
-            query.Search,
-            pattern => p =>
-                (p.TransactionReference != null && EF.Functions.Like(p.TransactionReference, pattern, QueryableExtensions.LikeEscapeChar)) ||
-                EF.Functions.Like(p.Registration.TicketCode, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(p.Registration.Event.Title, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(p.Registration.User.FullName, pattern, QueryableExtensions.LikeEscapeChar) ||
-                EF.Functions.Like(p.Registration.User.Email, pattern, QueryableExtensions.LikeEscapeChar));
-
-        return payments
-            .ApplySorting(query.SortBy, query.IsDescending, SortMap, DefaultSort)
-            .ToPagedResultAsync(query, cancellationToken);
+        return payments.ToPagedResultAsync(query, cancellationToken);
     }
 
     private IQueryable<Payment> QueryWithDetails()

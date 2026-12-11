@@ -334,8 +334,6 @@ public sealed class PaymentService : IPaymentService
 
     private static PaymentQueryParameters NormalizeQuery(PaymentQueryParameters query)
     {
-        var hasExplicitSort = !string.IsNullOrWhiteSpace(query.SortBy);
-
         return new PaymentQueryParameters
         {
             Search = query.GetNormalizedSearch(),
@@ -345,8 +343,8 @@ public sealed class PaymentService : IPaymentService
             Method = query.Method,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy("createdAt"),
-            IsDescending = hasExplicitSort ? query.IsDescending : true,
+            SortBy = query.GetNormalizedSortBy(),
+            IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()
         };

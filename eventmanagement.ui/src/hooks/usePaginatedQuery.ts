@@ -98,14 +98,16 @@ export function usePaginatedQuery<TItem, TQuery extends PaginationParams>(
     })
   }, [])
 
-  const setSort = useCallback((sortBy: string, isDescending?: boolean) => {
-    setQuery((prev) => ({
-      ...prev,
-      SortBy: sortBy,
-      IsDescending:
-        isDescending ?? (prev.SortBy === sortBy ? !prev.IsDescending : false),
-      Skip: 0,
-    }))
+  const setSort = useCallback((sortField: string, isDescending?: boolean) => {
+    setQuery((prev) => {
+      const nextDesc = isDescending ?? prev.SortBy === `${sortField} asc`
+      return {
+        ...prev,
+        SortBy: `${sortField} ${nextDesc ? 'desc' : 'asc'}`,
+        IsDescending: nextDesc,
+        Skip: 0,
+      }
+    })
   }, [])
 
   const setPage = useCallback((nextPage: number) => {

@@ -198,7 +198,7 @@ describe('UsersPage', () => {
     // Column sorting: 1st click ascending, 2nd click descending
     await user.click(screen.getByRole('button', { name: 'User' }))
     expect(usersService.search).toHaveBeenLastCalledWith(
-      expect.objectContaining({ SortBy: 'fullName', IsDescending: false, Skip: 0 }),
+      expect.objectContaining({ SortBy: 'FullName asc', IsDescending: false, Skip: 0 }),
       expect.any(AbortSignal),
     )
     expect(screen.getByRole('columnheader', { name: 'User' })).toHaveAttribute(
@@ -208,7 +208,7 @@ describe('UsersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'User' }))
     expect(usersService.search).toHaveBeenLastCalledWith(
-      expect.objectContaining({ SortBy: 'fullName', IsDescending: true, Skip: 0 }),
+      expect.objectContaining({ SortBy: 'FullName desc', IsDescending: true, Skip: 0 }),
       expect.any(AbortSignal),
     )
     expect(screen.getByRole('columnheader', { name: 'User' })).toHaveAttribute(
