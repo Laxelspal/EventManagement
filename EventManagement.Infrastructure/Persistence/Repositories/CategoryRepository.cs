@@ -1,4 +1,6 @@
+using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
+using EventManagement.Application.DTOs.Categories;
 using EventManagement.Domain.Entities;
 using EventManagement.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -12,12 +14,12 @@ public sealed class CategoryRepository : EfRepository<Category>, ICategoryReposi
     }
 
     public async Task<IReadOnlyList<Category>> ListAsync(
-        bool includeInactive,
+        CategoryQueryParameters query,
         CancellationToken cancellationToken = default)
     {
         return await DbSet.AsNoTracking()
-            .WhereIf(!includeInactive, c => c.IsActive)
-            .OrderBy(c => c.Name)
+            .WhereIf(!query.IncludeInactive, c => c.IsActive)
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "Name asc" : query.SortBy)
             .ToListAsync(cancellationToken);
     }
 

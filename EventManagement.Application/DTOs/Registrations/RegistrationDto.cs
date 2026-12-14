@@ -1,3 +1,4 @@
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Registrations;
@@ -14,7 +15,7 @@ public sealed class RegistrationDto
     public string? City { get; init; }
     public bool IsOnline { get; init; }
     public EventStatus EventStatus { get; init; }
-    public string Currency { get; init; } = "USD";
+    public string Currency { get; init; } = EventConstants.DefaultCurrency;
 
     public Guid UserId { get; init; }
     public string AttendeeFullName { get; init; } = string.Empty;

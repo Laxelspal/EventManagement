@@ -159,4 +159,24 @@ public sealed class CategoriesApiTests
         var deleteResp = await adminClient.DeleteAsync($"/api/categories/{category.Id}");
         Assert.Equal(HttpStatusCode.Conflict, deleteResp.StatusCode);
     }
+
+    [Fact]
+    public async Task Categories_Supports_Default_And_Dynamic_SortBy()
+    {
+        await using var factory = new CustomWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var adminClient = factory.CreateClientAs(UserRole.Admin);
+        using var guestClient = factory.CreateClientAs(null);
+
+        await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Zeta" });
+        await adminClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Alpha" });
+
+        // Default sort: Name asc
+        var defaultList = (await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories"))!.Data!;
+        Assert.Equal(["Alpha", "Zeta"], defaultList.Select(c => c.Name).ToArray());
+
+        // Dynamic sort: Name desc
+        var descList = (await guestClient.GetFromJsonAsync<ApiResponse<List<CategoryDto>>>("/api/categories?sortBy=Name%20desc"))!.Data!;
+        Assert.Equal(["Zeta", "Alpha"], descList.Select(c => c.Name).ToArray());
+    }
 }

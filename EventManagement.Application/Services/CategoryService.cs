@@ -28,11 +28,16 @@ public sealed class CategoryService : ICategoryService
     }
 
     public async Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(
-        bool includeInactive = false,
+        CategoryQueryParameters query,
         CancellationToken cancellationToken = default)
     {
-        var effectiveIncludeInactive = includeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin));
-        var categories = await _categoryRepository.ListAsync(effectiveIncludeInactive, cancellationToken);
+        var normalized = new CategoryQueryParameters
+        {
+            IncludeInactive = query.IncludeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin)),
+            SortBy = string.IsNullOrWhiteSpace(query.SortBy) ? "Name asc" : query.SortBy.Trim()
+        };
+
+        var categories = await _categoryRepository.ListAsync(normalized, cancellationToken);
         return ServiceResult<IReadOnlyList<CategoryDto>>.Ok(_mapper.Map<IReadOnlyList<CategoryDto>>(categories));
     }
 

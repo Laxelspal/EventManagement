@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EventManagement.Domain.Constants;
 
 namespace EventManagement.Application.DTOs.Common;
 
@@ -12,10 +13,10 @@ public class PaginationDto
     public string? SortBy { get; set; }
     public bool IsDescending { get; set; }
 
-    [Range(0, int.MaxValue, ErrorMessage = "Skip must be greater than or equal to 0.")]
+    [Range(0, int.MaxValue, ErrorMessage = ValidationConstants.SkipNonNegative)]
     public int Skip { get; set; } = DefaultSkip;
 
-    [Range(1, MaxTake, ErrorMessage = "Take must be between 1 and 100.")]
+    [Range(1, MaxTake, ErrorMessage = ValidationConstants.TakeRange)]
     public int Take { get; set; } = DefaultTake;
 
     public string? GetNormalizedSearch()

@@ -1,3 +1,4 @@
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Dashboard;
@@ -28,5 +29,5 @@ public sealed class OrganizerEventSummaryDto
     public int RemainingCapacity { get; init; }
     public int AttendanceCount { get; init; }
     public decimal TicketPrice { get; init; }
-    public string Currency { get; init; } = "USD";
+    public string Currency { get; init; } = EventConstants.DefaultCurrency;
 }

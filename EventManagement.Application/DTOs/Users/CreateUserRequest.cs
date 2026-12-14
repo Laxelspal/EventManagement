@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Users;
@@ -20,7 +21,7 @@ public sealed class CreateUserRequest
     public string Password { get; set; } = string.Empty;
 
     [Required]
-    [Compare(nameof(Password), ErrorMessage = "Password and confirmation password do not match.")]
+    [Compare(nameof(Password), ErrorMessage = ValidationConstants.PasswordMismatch)]
     public string ConfirmPassword { get; set; } = string.Empty;
 
     [Phone]

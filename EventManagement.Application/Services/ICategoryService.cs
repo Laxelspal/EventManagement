@@ -5,7 +5,7 @@ namespace EventManagement.Application.Services;
 
 public interface ICategoryService
 {
-    Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
+    Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(CategoryQueryParameters query, CancellationToken cancellationToken = default);
     Task<ServiceResult<CategoryDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ServiceResult<CategoryDto>> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default);
     Task<ServiceResult<CategoryDto>> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default);

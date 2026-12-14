@@ -1,4 +1,5 @@
 using EventManagement.Domain.Common;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Domain.Entities;
@@ -8,7 +9,7 @@ public class Payment : BaseEntity
     public Guid RegistrationId { get; set; }
 
     public decimal Amount { get; set; }
-    public string Currency { get; set; } = "USD";
+    public string Currency { get; set; } = EventConstants.DefaultCurrency;
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
     public PaymentMethod Method { get; set; }
     public string? Provider { get; set; }

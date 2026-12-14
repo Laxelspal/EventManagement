@@ -233,7 +233,17 @@ public sealed class AttendanceService : IAttendanceService
                 "You do not have permission to view attendance for this event.");
         }
 
-        var result = await _attendanceRepository.GetByEventAsync(eventId, query, cancellationToken);
+        var normalized = new AttendanceQueryParameters
+        {
+            Search = query.GetNormalizedSearch(),
+            Status = query.Status,
+            SortBy = query.GetNormalizedSortBy("CheckedInAtUtc asc"),
+            IsDescending = query.IsDescending,
+            Skip = query.GetNormalizedSkip(),
+            Take = query.GetNormalizedTake()
+        };
+
+        var result = await _attendanceRepository.GetByEventAsync(eventId, normalized, cancellationToken);
         return ServiceResult<PagedResultDto<AttendanceDto>>.Ok(_mapper.Map<PagedResultDto<AttendanceDto>>(result));
     }
 

@@ -249,7 +249,7 @@ public sealed class RegistrationService : IRegistrationService
             EventId = query.EventId,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy(),
+            SortBy = query.GetNormalizedSortBy("RegisteredAtUtc desc"),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()

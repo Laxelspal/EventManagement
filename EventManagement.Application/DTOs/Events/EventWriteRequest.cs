@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Events;
@@ -38,8 +39,8 @@ public class EventWriteRequest
     public int Capacity { get; set; }
     public decimal TicketPrice { get; set; }
 
-    [MaxLength(3)]
-    public string Currency { get; set; } = "USD";
+    [MaxLength(EventConstants.IsoCurrencyCodeLength)]
+    public string Currency { get; set; } = EventConstants.DefaultCurrency;
 
     public EventStatus? Status { get; set; }
 }

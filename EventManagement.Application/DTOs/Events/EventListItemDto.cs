@@ -1,3 +1,4 @@
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Events;
@@ -17,7 +18,7 @@ public sealed class EventListItemDto
     public DateTime? RegistrationEndAtUtc { get; init; }
     public int Capacity { get; init; }
     public decimal TicketPrice { get; init; }
-    public string Currency { get; init; } = "USD";
+    public string Currency { get; init; } = EventConstants.DefaultCurrency;
     public EventStatus Status { get; init; }
     public Guid CategoryId { get; init; }
     public string CategoryName { get; init; } = string.Empty;

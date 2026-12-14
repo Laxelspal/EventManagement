@@ -38,7 +38,7 @@ public sealed class AttendanceRepository : EfRepository<Attendance>, IAttendance
                 a => a.Registration.TicketCode.Contains(search!) ||
                      a.Registration.User.FullName.Contains(search!) ||
                      a.Registration.User.Email.Contains(search!))
-            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CheckedInAtUtc asc" : query.SortBy);
 
         return attendances.ToPagedResultAsync(query, cancellationToken);
     }

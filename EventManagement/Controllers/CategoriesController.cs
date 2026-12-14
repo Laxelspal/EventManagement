@@ -21,9 +21,9 @@ public sealed class CategoriesController : ApiControllerBase
     [HttpGet]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryDto>>>> GetAll(
-        [FromQuery] bool includeInactive = false,
+        [FromQuery] CategoryQueryParameters query,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.GetAllAsync(includeInactive, cancellationToken));
+        => FromResult(await _categoryService.GetAllAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]

@@ -1,3 +1,4 @@
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Payments;
@@ -16,7 +17,7 @@ public sealed class PaymentDto
     public string AttendeeEmail { get; init; } = string.Empty;
 
     public decimal Amount { get; init; }
-    public string Currency { get; init; } = "USD";
+    public string Currency { get; init; } = EventConstants.DefaultCurrency;
     public PaymentStatus Status { get; init; }
     public PaymentMethod Method { get; init; }
     public string? Provider { get; init; }

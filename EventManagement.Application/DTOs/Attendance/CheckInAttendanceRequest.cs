@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EventManagement.Domain.Constants;
 
 namespace EventManagement.Application.DTOs.Attendance;
 
@@ -19,7 +20,7 @@ public sealed class CheckInAttendanceRequest : IValidatableObject
     {
         if (EventId == Guid.Empty)
         {
-            yield return new ValidationResult("EventId is required.", [nameof(EventId)]);
+            yield return new ValidationResult(ValidationConstants.EventIdRequired, [nameof(EventId)]);
         }
 
         var hasRegistrationId = RegistrationId.HasValue && RegistrationId.Value != Guid.Empty;
@@ -28,7 +29,7 @@ public sealed class CheckInAttendanceRequest : IValidatableObject
         if (!hasRegistrationId && !hasTicketCode)
         {
             yield return new ValidationResult(
-                "Either RegistrationId or TicketCode is required.",
+                ValidationConstants.RegistrationOrTicketRequired,
                 [nameof(RegistrationId), nameof(TicketCode)]);
         }
     }

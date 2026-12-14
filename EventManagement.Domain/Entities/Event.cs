@@ -1,4 +1,5 @@
 using EventManagement.Domain.Common;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Domain.Entities;
@@ -25,7 +26,7 @@ public class Event : BaseEntity
     public DateTime? RegistrationEndAtUtc { get; set; }
     public int Capacity { get; set; }
     public decimal TicketPrice { get; set; }
-    public string Currency { get; set; } = "USD";
+    public string Currency { get; set; } = EventConstants.DefaultCurrency;
     public EventStatus Status { get; set; } = EventStatus.Draft;
 
     public Category Category { get; set; } = null!;

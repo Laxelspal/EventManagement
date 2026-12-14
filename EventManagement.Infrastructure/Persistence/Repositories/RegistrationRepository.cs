@@ -73,7 +73,7 @@ public sealed class RegistrationRepository : EfRepository<Registration>, IRegist
                      r.Event.Title.Contains(search!) ||
                      r.User.FullName.Contains(search!) ||
                      r.User.Email.Contains(search!))
-            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "RegisteredAtUtc desc" : query.SortBy);
 
         return registrations.ToPagedResultAsync(query, cancellationToken);
     }

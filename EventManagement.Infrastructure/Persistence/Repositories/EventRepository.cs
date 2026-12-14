@@ -49,7 +49,7 @@ public sealed class EventRepository : EfRepository<Event>, IEventRepository
             .WhereIf(query.FromDateUtc.HasValue, e => e.StartAtUtc >= query.FromDateUtc!.Value)
             .WhereIf(query.ToDateUtc.HasValue, e => e.StartAtUtc <= query.ToDateUtc!.Value)
             .WhereIf(query.Status.HasValue, e => e.Status == query.Status!.Value)
-            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "StartAtUtc asc" : query.SortBy);
 
         return eventsQuery.ToPagedResultAsync(query, cancellationToken);
     }

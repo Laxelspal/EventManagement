@@ -26,7 +26,7 @@ public sealed class UserRepository : EfRepository<User>, IUserRepository
                 u => u.FullName.Contains(search!) || u.Email.Contains(search!))
             .WhereIf(query.Role.HasValue, u => u.Role == query.Role!.Value)
             .WhereIf(query.IsActive.HasValue, u => u.IsActive == query.IsActive!.Value)
-            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt desc" : query.SortBy);
+            .OrderBy(string.IsNullOrWhiteSpace(query.SortBy) ? "CreatedAt asc, FullName asc" : query.SortBy);
 
         return usersQuery.ToPagedResultAsync(query, cancellationToken);
     }

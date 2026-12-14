@@ -6,6 +6,7 @@ using EventManagement.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace EventManagement.Infrastructure.Persistence;
 
@@ -68,6 +69,32 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         ApplyBaseEntityConventions(builder);
+        ApplySqliteDecimalConversions(builder);
+    }
+
+    private void ApplySqliteDecimalConversions(ModelBuilder builder)
+    {
+        if (Database.ProviderName != "Microsoft.EntityFrameworkCore.Sqlite")
+        {
+            return;
+        }
+
+        var decimalConverter = new ValueConverter<decimal, double>(v => (double)v, v => (decimal)v);
+        var nullableDecimalConverter = new ValueConverter<decimal?, double?>(
+            v => v.HasValue ? (double)v.Value : null,
+            v => v.HasValue ? (decimal)v.Value : null);
+
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(t => t.GetProperties()))
+        {
+            if (property.ClrType == typeof(decimal))
+            {
+                property.SetValueConverter(decimalConverter);
+            }
+            else if (property.ClrType == typeof(decimal?))
+            {
+                property.SetValueConverter(nullableDecimalConverter);
+            }
+        }
     }
 
     private static void ApplyBaseEntityConventions(ModelBuilder builder)

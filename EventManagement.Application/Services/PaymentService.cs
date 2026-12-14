@@ -343,7 +343,7 @@ public sealed class PaymentService : IPaymentService
             Method = query.Method,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy(),
+            SortBy = query.GetNormalizedSortBy("CreatedAt desc"),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()

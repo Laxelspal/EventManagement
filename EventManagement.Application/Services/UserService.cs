@@ -39,7 +39,18 @@ public sealed class UserService : IUserService
             return ServiceResult<PagedResultDto<UserSummaryDto>>.BadRequest("Invalid user role filter.");
         }
 
-        var page = await _userRepository.SearchAsync(query, cancellationToken);
+        var normalized = new UserQueryParameters
+        {
+            Search = query.GetNormalizedSearch(),
+            Role = query.Role,
+            IsActive = query.IsActive,
+            SortBy = query.GetNormalizedSortBy("CreatedAt asc, FullName asc"),
+            IsDescending = query.IsDescending,
+            Skip = query.GetNormalizedSkip(),
+            Take = query.GetNormalizedTake()
+        };
+
+        var page = await _userRepository.SearchAsync(normalized, cancellationToken);
         return ServiceResult<PagedResultDto<UserSummaryDto>>.Ok(_mapper.Map<PagedResultDto<UserSummaryDto>>(page));
     }
 
