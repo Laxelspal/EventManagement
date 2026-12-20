@@ -9,12 +9,16 @@ public static class PaymentConstants
     public const string ReferenceDateFormat = "yyyyMMdd";
     public const string ReferenceAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    public const int MaxIdempotencyKeyLength = 100;
+    public const int MaxFailureReasonLength = 500;
+
     public const string DefaultRefundReason = "Registration cancelled.";
     public const string PendingCancelledReason = "Registration cancelled before payment completed.";
     public const string DefaultSimulatedFailureReason = "Payment was declined by the simulated payment gateway.";
 
     public static class Errors
     {
+        public const string NotFoundFormat = "Payment '{0}' was not found.";
         public const string ProcessAuthRequired = "Authentication is required to process payments.";
         public const string InvalidSimulatedOutcome = "Invalid simulated payment outcome.";
         public const string IdempotencyKeyTooLong = "IdempotencyKey must be 100 characters or fewer.";

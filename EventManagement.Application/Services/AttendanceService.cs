@@ -3,38 +3,28 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Attendance;
 using EventManagement.Application.DTOs.Common;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.Services;
 
-public sealed class AttendanceService : IAttendanceService
+public sealed class AttendanceService(
+    IAttendanceRepository attendanceRepository,
+    IRegistrationRepository registrationRepository,
+    IEventRepository eventRepository,
+    ICurrentUserService currentUserService,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider,
+    IMapper mapper) : IAttendanceService
 {
-    private readonly IAttendanceRepository _attendanceRepository;
-    private readonly IRegistrationRepository _registrationRepository;
-    private readonly IEventRepository _eventRepository;
-    private readonly ICurrentUserService _currentUserService;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly TimeProvider _timeProvider;
-    private readonly IMapper _mapper;
-
-    public AttendanceService(
-        IAttendanceRepository attendanceRepository,
-        IRegistrationRepository registrationRepository,
-        IEventRepository eventRepository,
-        ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork,
-        TimeProvider timeProvider,
-        IMapper mapper)
-    {
-        _attendanceRepository = attendanceRepository;
-        _registrationRepository = registrationRepository;
-        _eventRepository = eventRepository;
-        _currentUserService = currentUserService;
-        _unitOfWork = unitOfWork;
-        _timeProvider = timeProvider;
-        _mapper = mapper;
-    }
+    private readonly IAttendanceRepository _attendanceRepository = attendanceRepository;
+    private readonly IRegistrationRepository _registrationRepository = registrationRepository;
+    private readonly IEventRepository _eventRepository = eventRepository;
+    private readonly ICurrentUserService _currentUserService = currentUserService;
+    private readonly IUnitOfWork _unitOfWork = unitOfWork;
+    private readonly TimeProvider _timeProvider = timeProvider;
+    private readonly IMapper _mapper = mapper;
 
     public async Task<ServiceResult<AttendanceDto>> CheckInAsync(
         CheckInAttendanceRequest request,
@@ -42,12 +32,13 @@ public sealed class AttendanceService : IAttendanceService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<AttendanceDto>.Unauthorized("Authentication is required to check in attendees.");
+            return ServiceResult<AttendanceDto>.Unauthorized(AttendanceConstants.Errors.CheckInAuthRequired);
         }
 
-        if (request.EventId == Guid.Empty)
+        var validationErrors = ValidateCheckInRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<AttendanceDto>.BadRequest("EventId is required.");
+            return ServiceResult<AttendanceDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var hasRegistrationId = request.RegistrationId.HasValue && request.RegistrationId.Value != Guid.Empty;
@@ -55,25 +46,20 @@ public sealed class AttendanceService : IAttendanceService
             ? null
             : request.TicketCode.Trim();
 
-        if (!hasRegistrationId && normalizedTicketCode is null)
-        {
-            return ServiceResult<AttendanceDto>.BadRequest("Either RegistrationId or TicketCode is required.");
-        }
-
         var existingEvent = await _eventRepository.GetByIdAsync(request.EventId, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<AttendanceDto>.NotFound($"Event '{request.EventId}' was not found.");
+            return ServiceResult<AttendanceDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, request.EventId));
         }
 
         if (!CanManageEvent(existingEvent, currentUserId))
         {
-            return ServiceResult<AttendanceDto>.Forbidden("You do not have permission to check in attendees for this event.");
+            return ServiceResult<AttendanceDto>.Forbidden(AttendanceConstants.Errors.CheckInForbidden);
         }
 
         if (existingEvent.Status == EventStatus.Cancelled)
         {
-            return ServiceResult<AttendanceDto>.Conflict("Cannot check in attendees for a cancelled event.");
+            return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.CheckInCancelledEvent);
         }
 
         var registration = hasRegistrationId
@@ -82,23 +68,23 @@ public sealed class AttendanceService : IAttendanceService
 
         if (registration is null)
         {
-            return ServiceResult<AttendanceDto>.NotFound("Registration was not found.");
+            return ServiceResult<AttendanceDto>.NotFound(RegistrationConstants.Errors.NotFound);
         }
 
         if (registration.EventId != request.EventId)
         {
-            return ServiceResult<AttendanceDto>.BadRequest("The registration does not belong to the specified event.");
+            return ServiceResult<AttendanceDto>.BadRequest(AttendanceConstants.Errors.RegistrationEventMismatch);
         }
 
         if (registration.Status == RegistrationStatus.Cancelled)
         {
-            return ServiceResult<AttendanceDto>.Conflict("Cannot check in a cancelled registration.");
+            return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.CheckInCancelledRegistration);
         }
 
         if (registration.Status != RegistrationStatus.Confirmed)
         {
             return ServiceResult<AttendanceDto>.Conflict(
-                $"Only confirmed registrations can be checked in (current status: {registration.Status}).");
+                string.Format(AttendanceConstants.Errors.OnlyConfirmedCanCheckInFormat, registration.Status));
         }
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -107,7 +93,7 @@ public sealed class AttendanceService : IAttendanceService
 
             if (await _attendanceRepository.ExistsByRegistrationIdAsync(registration.Id, ct))
             {
-                return ServiceResult<AttendanceDto>.Conflict("This registration has already been checked in.");
+                return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.AlreadyCheckedIn);
             }
 
             var attendance = new Attendance
@@ -133,12 +119,13 @@ public sealed class AttendanceService : IAttendanceService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<AttendanceDto>.Unauthorized("Authentication is required to check out attendees.");
+            return ServiceResult<AttendanceDto>.Unauthorized(AttendanceConstants.Errors.CheckOutAuthRequired);
         }
 
-        if (request.EventId == Guid.Empty)
+        var validationErrors = ValidateCheckOutRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<AttendanceDto>.BadRequest("EventId is required.");
+            return ServiceResult<AttendanceDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var hasRegistrationId = request.RegistrationId.HasValue && request.RegistrationId.Value != Guid.Empty;
@@ -146,25 +133,20 @@ public sealed class AttendanceService : IAttendanceService
             ? null
             : request.TicketCode.Trim();
 
-        if (!hasRegistrationId && normalizedTicketCode is null)
-        {
-            return ServiceResult<AttendanceDto>.BadRequest("Either RegistrationId or TicketCode is required.");
-        }
-
         var existingEvent = await _eventRepository.GetByIdAsync(request.EventId, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<AttendanceDto>.NotFound($"Event '{request.EventId}' was not found.");
+            return ServiceResult<AttendanceDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, request.EventId));
         }
 
         if (!CanManageEvent(existingEvent, currentUserId))
         {
-            return ServiceResult<AttendanceDto>.Forbidden("You do not have permission to check out attendees for this event.");
+            return ServiceResult<AttendanceDto>.Forbidden(AttendanceConstants.Errors.CheckOutForbidden);
         }
 
         if (existingEvent.Status == EventStatus.Cancelled)
         {
-            return ServiceResult<AttendanceDto>.Conflict("Cannot check out attendees for a cancelled event.");
+            return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.CheckOutCancelledEvent);
         }
 
         var registration = hasRegistrationId
@@ -173,12 +155,12 @@ public sealed class AttendanceService : IAttendanceService
 
         if (registration is null)
         {
-            return ServiceResult<AttendanceDto>.NotFound("Registration was not found.");
+            return ServiceResult<AttendanceDto>.NotFound(RegistrationConstants.Errors.NotFound);
         }
 
         if (registration.EventId != request.EventId)
         {
-            return ServiceResult<AttendanceDto>.BadRequest("The registration does not belong to the specified event.");
+            return ServiceResult<AttendanceDto>.BadRequest(AttendanceConstants.Errors.RegistrationEventMismatch);
         }
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -188,12 +170,12 @@ public sealed class AttendanceService : IAttendanceService
             var attendance = await _attendanceRepository.GetByRegistrationIdAsync(registration.Id, ct);
             if (attendance is null)
             {
-                return ServiceResult<AttendanceDto>.Conflict("Attendee must be checked in before checking out.");
+                return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.MustCheckInBeforeCheckOut);
             }
 
             if (attendance.Status == AttendanceStatus.CheckedOut)
             {
-                return ServiceResult<AttendanceDto>.Conflict("This registration has already been checked out.");
+                return ServiceResult<AttendanceDto>.Conflict(AttendanceConstants.Errors.AlreadyCheckedOut);
             }
 
             attendance.Status = AttendanceStatus.CheckedOut;
@@ -218,26 +200,25 @@ public sealed class AttendanceService : IAttendanceService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<PagedResultDto<AttendanceDto>>.Unauthorized("Authentication is required to view attendance.");
+            return ServiceResult<PagedResultDto<AttendanceDto>>.Unauthorized(AttendanceConstants.Errors.ViewAuthRequired);
         }
 
         var existingEvent = await _eventRepository.GetByIdAsync(eventId, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<PagedResultDto<AttendanceDto>>.NotFound($"Event '{eventId}' was not found.");
+            return ServiceResult<PagedResultDto<AttendanceDto>>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, eventId));
         }
 
         if (!CanManageEvent(existingEvent, currentUserId))
         {
-            return ServiceResult<PagedResultDto<AttendanceDto>>.Forbidden(
-                "You do not have permission to view attendance for this event.");
+            return ServiceResult<PagedResultDto<AttendanceDto>>.Forbidden(AttendanceConstants.Errors.ViewForbidden);
         }
 
         var normalized = new AttendanceQueryParameters
         {
             Search = query.GetNormalizedSearch(),
             Status = query.Status,
-            SortBy = query.GetNormalizedSortBy("CheckedInAtUtc asc"),
+            SortBy = query.GetNormalizedSortBy(AttendanceConstants.DefaultSortBy),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()
@@ -247,7 +228,33 @@ public sealed class AttendanceService : IAttendanceService
         return ServiceResult<PagedResultDto<AttendanceDto>>.Ok(_mapper.Map<PagedResultDto<AttendanceDto>>(result));
     }
 
+    private static List<string> ValidateCheckInRequest(CheckInAttendanceRequest request)
+        => ValidateAttendanceRequest(request.EventId, request.RegistrationId, request.TicketCode);
+
+    private static List<string> ValidateCheckOutRequest(CheckOutAttendanceRequest request)
+        => ValidateAttendanceRequest(request.EventId, request.RegistrationId, request.TicketCode);
+
+    private static List<string> ValidateAttendanceRequest(Guid eventId, Guid? registrationId, string? ticketCode)
+    {
+        var errors = new List<string>();
+
+        if (eventId == Guid.Empty)
+        {
+            errors.Add(ValidationConstants.EventIdRequired);
+        }
+
+        var hasRegistrationId = registrationId.HasValue && registrationId.Value != Guid.Empty;
+        var hasTicketCode = !string.IsNullOrWhiteSpace(ticketCode);
+
+        if (!hasRegistrationId && !hasTicketCode)
+        {
+            errors.Add(ValidationConstants.RegistrationOrTicketRequired);
+        }
+
+        return errors;
+    }
+
     private bool CanManageEvent(Event existingEvent, Guid currentUserId)
-        => _currentUserService.IsInRole(nameof(UserRole.Admin)) ||
-           (_currentUserService.IsInRole(nameof(UserRole.Organizer)) && existingEvent.OrganizerId == currentUserId);
+        => _currentUserService.IsInRole(RoleConstants.Admin) ||
+           (_currentUserService.IsInRole(RoleConstants.Organizer) && existingEvent.OrganizerId == currentUserId);
 }

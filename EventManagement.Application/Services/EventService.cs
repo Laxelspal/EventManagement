@@ -4,6 +4,7 @@ using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Events;
 using EventManagement.Application.Mappings;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 using EventManagement.Domain.Inputs;
@@ -12,22 +13,20 @@ namespace EventManagement.Application.Services;
 
 public sealed class EventService : IEventService
 {
-    private const long MaxImageSizeBytes = 5 * 1024 * 1024;
-
     private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp"
+        EventConstants.JpgExtension,
+        EventConstants.JpegExtension,
+        EventConstants.PngExtension,
+        EventConstants.WebpExtension
     };
 
     private static readonly HashSet<string> AllowedImageContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "image/jpeg",
-        "image/jpg",
-        "image/png",
-        "image/webp"
+        EventConstants.JpegMimeType,
+        EventConstants.JpgMimeType,
+        EventConstants.PngMimeType,
+        EventConstants.WebpMimeType
     };
 
     private readonly IEventRepository _eventRepository;
@@ -68,7 +67,7 @@ public sealed class EventService : IEventService
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
             Status = query.Status,
-            SortBy = query.GetNormalizedSortBy("StartAtUtc asc"),
+            SortBy = query.GetNormalizedSortBy(EventConstants.DefaultSortBy),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()
@@ -87,7 +86,7 @@ public sealed class EventService : IEventService
         var entity = await _eventRepository.GetDetailsByIdAsync(id, visibility, cancellationToken);
         if (entity is null)
         {
-            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+            return ServiceResult<EventDetailsDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var details = _mapper.Map<EventDetailsDto>(entity, opts =>
@@ -102,13 +101,13 @@ public sealed class EventService : IEventService
     {
         if (_currentUserService.UserId is not Guid organizerId)
         {
-            return ServiceResult<EventDetailsDto>.Unauthorized("Authentication is required to create an event.");
+            return ServiceResult<EventDetailsDto>.Unauthorized(EventConstants.Errors.CreateAuthRequired);
         }
 
-        var validationError = await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
-        if (validationError is not null)
+        var validationErrors = await ValidateEventRequestAsync(request, existingEvent: null, cancellationToken);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+            return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var input = _mapper.Map<CreateEventInput>(request);
@@ -135,7 +134,7 @@ public sealed class EventService : IEventService
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+            return ServiceResult<EventDetailsDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
@@ -147,13 +146,13 @@ public sealed class EventService : IEventService
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
         {
             return ServiceResult<EventDetailsDto>.Conflict(
-                $"Cannot update an event with status '{existingEvent.Status}'.");
+                string.Format(EventConstants.Errors.CannotUpdateWithStatusFormat, existingEvent.Status));
         }
 
-        var validationError = await ValidateEventRequestAsync(request, existingEvent, cancellationToken);
-        if (validationError is not null)
+        var validationErrors = await ValidateEventRequestAsync(request, existingEvent, cancellationToken);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+            return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var input = _mapper.Map<UpdateEventInput>(request);
@@ -176,15 +175,16 @@ public sealed class EventService : IEventService
         UpdateEventStatusRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!Enum.IsDefined(request.Status))
+        var validationErrors = ValidateUpdateStatusRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<EventDetailsDto>.BadRequest("Invalid event status.");
+            return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+            return ServiceResult<EventDetailsDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
@@ -201,13 +201,13 @@ public sealed class EventService : IEventService
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
         {
             return ServiceResult<EventDetailsDto>.Conflict(
-                $"Cannot change status of a {existingEvent.Status} event.");
+                string.Format(EventConstants.Errors.CannotChangeStatusFormat, existingEvent.Status));
         }
 
         if (existingEvent.Status == EventStatus.Draft && request.Status == EventStatus.Completed)
         {
             return ServiceResult<EventDetailsDto>.BadRequest(
-                "A draft event must be published before it can be marked as completed.");
+                EventConstants.Errors.DraftMustBePublishedBeforeCompleted);
         }
 
         if (existingEvent.Status == EventStatus.Published && request.Status == EventStatus.Draft)
@@ -216,7 +216,7 @@ public sealed class EventService : IEventService
             if (activeRegistrations > 0)
             {
                 return ServiceResult<EventDetailsDto>.Conflict(
-                    "Cannot revert a published event to draft while active registrations exist.");
+                    EventConstants.Errors.CannotRevertPublishedWithActiveRegistrations);
             }
         }
 
@@ -232,7 +232,7 @@ public sealed class EventService : IEventService
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult.NotFound($"Event '{id}' was not found.");
+            return ServiceResult.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement(existingEvent);
@@ -243,12 +243,12 @@ public sealed class EventService : IEventService
 
         if (existingEvent.Status == EventStatus.Cancelled)
         {
-            return ServiceResult.Conflict("Event is already cancelled.");
+            return ServiceResult.Conflict(EventConstants.Errors.AlreadyCancelled);
         }
 
         if (existingEvent.Status == EventStatus.Completed)
         {
-            return ServiceResult.Conflict("Completed events cannot be cancelled.");
+            return ServiceResult.Conflict(EventConstants.Errors.CannotCancelCompleted);
         }
 
         existingEvent.Status = EventStatus.Cancelled;
@@ -263,7 +263,7 @@ public sealed class EventService : IEventService
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult.NotFound($"Event '{id}' was not found.");
+            return ServiceResult.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement(existingEvent);
@@ -274,8 +274,7 @@ public sealed class EventService : IEventService
 
         if (await _eventRepository.HasRegistrationsAsync(id, cancellationToken))
         {
-            return ServiceResult.Conflict(
-                "Cannot delete an event that has existing registrations. Cancel the event instead.");
+            return ServiceResult.Conflict(EventConstants.Errors.CannotDeleteWithRegistrations);
         }
 
         var existingImageUrl = existingEvent.ImageUrl;
@@ -294,7 +293,7 @@ public sealed class EventService : IEventService
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+            return ServiceResult<EventDetailsDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
@@ -306,13 +305,13 @@ public sealed class EventService : IEventService
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
         {
             return ServiceResult<EventDetailsDto>.Conflict(
-                $"Cannot update the image of an event with status '{existingEvent.Status}'.");
+                string.Format(EventConstants.Errors.CannotUpdateImageWithStatusFormat, existingEvent.Status));
         }
 
-        var validationError = await ValidateImageUploadAsync(upload, cancellationToken);
-        if (validationError is not null)
+        var validationErrors = await ValidateImageUploadAsync(upload, cancellationToken);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<EventDetailsDto>.BadRequest(validationError);
+            return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var previousImageUrl = existingEvent.ImageUrl;
@@ -345,7 +344,7 @@ public sealed class EventService : IEventService
         var existingEvent = await _eventRepository.GetByIdAsync(id, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<EventDetailsDto>.NotFound($"Event '{id}' was not found.");
+            return ServiceResult<EventDetailsDto>.NotFound(string.Format(EventConstants.Errors.NotFoundFormat, id));
         }
 
         var authError = AuthorizeEventManagement<EventDetailsDto>(existingEvent);
@@ -357,7 +356,7 @@ public sealed class EventService : IEventService
         if (existingEvent.Status is EventStatus.Cancelled or EventStatus.Completed)
         {
             return ServiceResult<EventDetailsDto>.Conflict(
-                $"Cannot remove the image of an event with status '{existingEvent.Status}'.");
+                string.Format(EventConstants.Errors.CannotRemoveImageWithStatusFormat, existingEvent.Status));
         }
 
         var previousImageUrl = existingEvent.ImageUrl;
@@ -372,29 +371,46 @@ public sealed class EventService : IEventService
         return await GetByIdAsync(id, cancellationToken);
     }
 
-    private static async Task<string?> ValidateImageUploadAsync(
+    private static List<string> ValidateUpdateStatusRequest(UpdateEventStatusRequest request)
+    {
+        var errors = new List<string>();
+        if (!Enum.IsDefined(request.Status))
+        {
+            errors.Add(EventConstants.Errors.InvalidStatus);
+        }
+
+        return errors;
+    }
+
+    private static async Task<List<string>> ValidateImageUploadAsync(
         EventImageUpload upload,
         CancellationToken cancellationToken)
     {
+        var errors = new List<string>();
+
         if (upload.Length <= 0)
         {
-            return "An image file is required.";
+            errors.Add(EventConstants.Errors.ImageRequired);
+            return errors;
         }
 
-        if (upload.Length > MaxImageSizeBytes)
+        if (upload.Length > EventConstants.MaxImageSizeBytes)
         {
-            return "Event image must be 5 MB or smaller.";
+            errors.Add(EventConstants.Errors.ImageTooLarge);
+            return errors;
         }
 
         var extension = Path.GetExtension(upload.FileName);
         if (string.IsNullOrWhiteSpace(extension) || !AllowedImageExtensions.Contains(extension))
         {
-            return "Only JPG, JPEG, PNG, and WEBP images are allowed.";
+            errors.Add(EventConstants.Errors.InvalidImageExtension);
+            return errors;
         }
 
         if (string.IsNullOrWhiteSpace(upload.ContentType) || !AllowedImageContentTypes.Contains(upload.ContentType))
         {
-            return "Invalid image content type. Only JPG, PNG, and WEBP are allowed.";
+            errors.Add(EventConstants.Errors.InvalidImageContentType);
+            return errors;
         }
 
         var header = new byte[12];
@@ -406,10 +422,10 @@ public sealed class EventService : IEventService
 
         if (!HasValidImageSignature(header, bytesRead, extension))
         {
-            return "Uploaded file content does not match a valid JPG, PNG, or WEBP image.";
+            errors.Add(EventConstants.Errors.InvalidImageSignature);
         }
 
-        return null;
+        return errors;
     }
 
     private static bool HasValidImageSignature(byte[] header, int bytesRead, string extension)
@@ -417,12 +433,12 @@ public sealed class EventService : IEventService
         var ext = extension.ToLowerInvariant();
         return ext switch
         {
-            ".jpg" or ".jpeg" => bytesRead >= 3 &&
+            EventConstants.JpgExtension or EventConstants.JpegExtension => bytesRead >= 3 &&
                 header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-            ".png" => bytesRead >= 8 &&
+            EventConstants.PngExtension => bytesRead >= 8 &&
                 header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
                 header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A,
-            ".webp" => bytesRead >= 12 &&
+            EventConstants.WebpExtension => bytesRead >= 12 &&
                 header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
                 header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50,
             _ => false
@@ -433,12 +449,12 @@ public sealed class EventService : IEventService
     {
         var currentUserId = _currentUserService.UserId;
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        if (_currentUserService.IsInRole(RoleConstants.Admin))
         {
             return new EventVisibilityContext(null, IncludeAllStatuses: true, CurrentUserId: currentUserId);
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) && currentUserId is Guid organizerId)
+        if (_currentUserService.IsInRole(RoleConstants.Organizer) && currentUserId is Guid organizerId)
         {
             return new EventVisibilityContext(organizerId, IncludeAllStatuses: false, CurrentUserId: currentUserId);
         }
@@ -450,21 +466,21 @@ public sealed class EventService : IEventService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult.Unauthorized("Authentication is required.");
+            return ServiceResult.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        if (_currentUserService.IsInRole(RoleConstants.Admin))
         {
             return null;
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Organizer)) &&
+        if (_currentUserService.IsInRole(RoleConstants.Organizer) &&
             existingEvent.OrganizerId == currentUserId)
         {
             return null;
         }
 
-        return ServiceResult.Forbidden("You do not have permission to manage this event.");
+        return ServiceResult.Forbidden(EventConstants.Errors.ManageForbidden);
     }
 
     private ServiceResult<T>? AuthorizeEventManagement<T>(Event existingEvent)
@@ -480,7 +496,7 @@ public sealed class EventService : IEventService
             : ServiceResult<T>.Forbidden(authError.Error!);
     }
 
-    private async Task<string?> ValidateEventRequestAsync(
+    private async Task<List<string>> ValidateEventRequestAsync(
         EventWriteRequest request,
         Event? existingEvent,
         CancellationToken cancellationToken)
@@ -490,54 +506,54 @@ public sealed class EventService : IEventService
 
         if (string.IsNullOrWhiteSpace(request.Title))
         {
-            errors.Add("Event title is required.");
+            errors.Add(EventConstants.Errors.TitleRequired);
         }
 
         if (string.IsNullOrWhiteSpace(request.Description))
         {
-            errors.Add("Event description is required.");
+            errors.Add(EventConstants.Errors.DescriptionRequired);
         }
 
         if (!request.IsOnline && string.IsNullOrWhiteSpace(request.VenueName))
         {
-            errors.Add("Venue name is required for in-person events.");
+            errors.Add(EventConstants.Errors.VenueNameRequired);
         }
 
         if (request.IsOnline && string.IsNullOrWhiteSpace(request.OnlineUrl))
         {
-            errors.Add("Online URL is required for online events.");
+            errors.Add(EventConstants.Errors.OnlineUrlRequired);
         }
 
         if (request.EndAtUtc <= request.StartAtUtc)
         {
-            errors.Add("EndAtUtc must be after StartAtUtc.");
+            errors.Add(EventConstants.Errors.EndAfterStart);
         }
 
         if (existingEvent is null && request.StartAtUtc <= utcNow)
         {
-            errors.Add("StartAtUtc must be in the future.");
+            errors.Add(EventConstants.Errors.StartInFuture);
         }
 
         if (request.RegistrationStartAtUtc.HasValue != request.RegistrationEndAtUtc.HasValue)
         {
-            errors.Add("Both RegistrationStartAtUtc and RegistrationEndAtUtc must be specified together.");
+            errors.Add(EventConstants.Errors.RegistrationWindowPairRequired);
         }
         else if (request.RegistrationStartAtUtc.HasValue && request.RegistrationEndAtUtc.HasValue)
         {
             if (request.RegistrationEndAtUtc.Value <= request.RegistrationStartAtUtc.Value)
             {
-                errors.Add("RegistrationEndAtUtc must be after RegistrationStartAtUtc.");
+                errors.Add(EventConstants.Errors.RegistrationEndAfterStart);
             }
 
             if (request.RegistrationEndAtUtc.Value > request.StartAtUtc)
             {
-                errors.Add("RegistrationEndAtUtc cannot be after StartAtUtc.");
+                errors.Add(EventConstants.Errors.RegistrationEndBeforeEventStart);
             }
         }
 
         if (request.Capacity <= 0)
         {
-            errors.Add("Capacity must be greater than zero.");
+            errors.Add(EventConstants.Errors.CapacityPositive);
         }
         else if (existingEvent is not null)
         {
@@ -547,37 +563,37 @@ public sealed class EventService : IEventService
 
             if (request.Capacity < activeRegistrations)
             {
-                errors.Add($"Capacity cannot be reduced below active registration count ({activeRegistrations}).");
+                errors.Add(string.Format(EventConstants.Errors.CapacityBelowActiveRegistrationsFormat, activeRegistrations));
             }
         }
 
         if (request.TicketPrice < 0)
         {
-            errors.Add("TicketPrice cannot be negative.");
+            errors.Add(EventConstants.Errors.TicketPriceNonNegative);
         }
 
         var currency = NormalizeCurrency(request.Currency);
-        if (currency.Length != 3)
+        if (currency.Length != EventConstants.IsoCurrencyCodeLength)
         {
-            errors.Add("Currency must be a 3-letter ISO code.");
+            errors.Add(EventConstants.Errors.InvalidCurrencyCode);
         }
 
         if (request.Status == EventStatus.Cancelled)
         {
-            errors.Add("Use the cancel endpoint to cancel an event.");
+            errors.Add(EventConstants.Errors.UseCancelEndpoint);
         }
         else if (existingEvent is null && request.Status == EventStatus.Completed)
         {
-            errors.Add("Cannot create an event directly in Completed status.");
+            errors.Add(EventConstants.Errors.CannotCreateCompleted);
         }
 
         var category = await _categoryRepository.GetByIdAsync(request.CategoryId, cancellationToken);
         if (category is null || !category.IsActive)
         {
-            errors.Add("Selected category does not exist or is inactive.");
+            errors.Add(EventConstants.Errors.CategoryInvalidOrInactive);
         }
 
-        return errors.Count > 0 ? string.Join(" ", errors) : null;
+        return errors;
     }
 
     private async Task<string> GenerateUniqueSlugAsync(
@@ -588,7 +604,7 @@ public sealed class EventService : IEventService
         var baseSlug = SlugGenerator.ToSlug(title);
         if (string.IsNullOrWhiteSpace(baseSlug))
         {
-            baseSlug = "event";
+            baseSlug = EventConstants.FallbackSlug;
         }
 
         var candidate = baseSlug;
@@ -614,10 +630,10 @@ public sealed class EventService : IEventService
     }
 
     private static string NormalizeVenueName(string venueName, bool isOnline)
-        => string.IsNullOrWhiteSpace(venueName) && isOnline ? "Online" : venueName.Trim();
+        => string.IsNullOrWhiteSpace(venueName) && isOnline ? EventConstants.DefaultOnlineVenueName : venueName.Trim();
 
     private static string NormalizeCurrency(string? currency)
-        => string.IsNullOrWhiteSpace(currency) ? "USD" : currency.Trim().ToUpperInvariant();
+        => string.IsNullOrWhiteSpace(currency) ? EventConstants.DefaultCurrency : currency.Trim().ToUpperInvariant();
 
     private static string? TrimOrNull(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

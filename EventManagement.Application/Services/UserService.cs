@@ -3,6 +3,7 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Users;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
 using EventManagement.Domain.Inputs;
 
@@ -34,9 +35,10 @@ public sealed class UserService : IUserService
         UserQueryParameters query,
         CancellationToken cancellationToken = default)
     {
-        if (query.Role.HasValue && !Enum.IsDefined(query.Role.Value))
+        var validationErrors = ValidateSearchQuery(query);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<PagedResultDto<UserSummaryDto>>.BadRequest("Invalid user role filter.");
+            return ServiceResult<PagedResultDto<UserSummaryDto>>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var normalized = new UserQueryParameters
@@ -44,7 +46,7 @@ public sealed class UserService : IUserService
             Search = query.GetNormalizedSearch(),
             Role = query.Role,
             IsActive = query.IsActive,
-            SortBy = query.GetNormalizedSortBy("CreatedAt asc, FullName asc"),
+            SortBy = query.GetNormalizedSortBy(UserConstants.DefaultSortBy),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()
@@ -61,19 +63,19 @@ public sealed class UserService : IUserService
         var currentUserId = _currentUserService.UserId;
         if (currentUserId is null)
         {
-            return ServiceResult<UserDetailsDto>.Unauthorized("Authenticated user identifier claim is required.");
+            return ServiceResult<UserDetailsDto>.Unauthorized(UserConstants.Errors.UserIdClaimRequired);
         }
 
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var isAdmin = _currentUserService.IsInRole(RoleConstants.Admin);
         if (!isAdmin && currentUserId.Value != id)
         {
-            return ServiceResult<UserDetailsDto>.Forbidden("You do not have permission to view this user profile.");
+            return ServiceResult<UserDetailsDto>.Forbidden(UserConstants.Errors.ViewProfileForbidden);
         }
 
         var user = await _userRepository.GetDetailsByIdAsync(id, cancellationToken);
         if (user is null)
         {
-            return ServiceResult<UserDetailsDto>.NotFound($"User '{id}' was not found.");
+            return ServiceResult<UserDetailsDto>.NotFound(string.Format(UserConstants.Errors.UserNotFoundByIdFormat, id));
         }
 
         return ServiceResult<UserDetailsDto>.Ok(_mapper.Map<UserDetailsDto>(user));
@@ -83,9 +85,10 @@ public sealed class UserService : IUserService
         CreateUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!Enum.IsDefined(request.Role))
+        var validationErrors = ValidateCreateUserRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<UserDetailsDto>.BadRequest("Invalid user role.");
+            return ServiceResult<UserDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var result = await _identityUserProvisioner.CreateUserAsync(
@@ -108,52 +111,39 @@ public sealed class UserService : IUserService
         var currentUserId = _currentUserService.UserId;
         if (currentUserId is null)
         {
-            return ServiceResult<UserDetailsDto>.Unauthorized("Authenticated user identifier claim is required.");
+            return ServiceResult<UserDetailsDto>.Unauthorized(UserConstants.Errors.UserIdClaimRequired);
         }
 
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var isAdmin = _currentUserService.IsInRole(RoleConstants.Admin);
         if (!isAdmin && currentUserId.Value != id)
         {
-            return ServiceResult<UserDetailsDto>.Forbidden("You do not have permission to update this user profile.");
+            return ServiceResult<UserDetailsDto>.Forbidden(UserConstants.Errors.UpdateProfileForbidden);
         }
 
         if (!isAdmin && request.Role.HasValue)
         {
-            return ServiceResult<UserDetailsDto>.Forbidden("Only administrators can change user roles.");
+            return ServiceResult<UserDetailsDto>.Forbidden(UserConstants.Errors.OnlyAdminsCanChangeRoles);
         }
 
-        var fullName = request.FullName?.Trim() ?? string.Empty;
-        if (fullName.Length is < 2 or > 150)
+        var validationErrors = ValidateUpdateProfileRequest(request, isAdmin, currentUserId.Value, id);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<UserDetailsDto>.BadRequest("Full name must be between 2 and 150 characters.");
-        }
-
-        var phoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
-        if (phoneNumber is not null && phoneNumber.Length > 30)
-        {
-            return ServiceResult<UserDetailsDto>.BadRequest("Phone number must be at most 30 characters.");
-        }
-
-        if (request.Role.HasValue && !Enum.IsDefined(request.Role.Value))
-        {
-            return ServiceResult<UserDetailsDto>.BadRequest("Invalid user role.");
+            return ServiceResult<UserDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var user = await _userRepository.GetByIdAsync(id, cancellationToken);
         if (user is null)
         {
-            return ServiceResult<UserDetailsDto>.NotFound($"User '{id}' was not found.");
+            return ServiceResult<UserDetailsDto>.NotFound(string.Format(UserConstants.Errors.UserNotFoundByIdFormat, id));
         }
 
         if (isAdmin && request.Role.HasValue)
         {
-            if (currentUserId.Value == id && request.Role.Value != UserRole.Admin)
-            {
-                return ServiceResult<UserDetailsDto>.BadRequest("Administrators cannot demote their own role.");
-            }
-
             user.Role = request.Role.Value;
         }
+
+        var fullName = request.FullName!.Trim();
+        var phoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
 
         var input = _mapper.Map<UpdateUserProfileInput>(request);
         input.FullName = fullName;
@@ -177,26 +167,22 @@ public sealed class UserService : IUserService
         var currentUserId = _currentUserService.UserId;
         if (currentUserId is null)
         {
-            return ServiceResult<UserDetailsDto>.Unauthorized("Authenticated user identifier claim is required.");
+            return ServiceResult<UserDetailsDto>.Unauthorized(UserConstants.Errors.UserIdClaimRequired);
         }
 
-        if (!request.IsActive.HasValue)
+        var validationErrors = ValidateUpdateStatusRequest(request, currentUserId.Value, id);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<UserDetailsDto>.BadRequest("IsActive is required.");
-        }
-
-        if (currentUserId.Value == id && !request.IsActive.Value)
-        {
-            return ServiceResult<UserDetailsDto>.BadRequest("Administrators cannot deactivate their own account.");
+            return ServiceResult<UserDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var user = await _userRepository.GetByIdAsync(id, cancellationToken);
         if (user is null)
         {
-            return ServiceResult<UserDetailsDto>.NotFound($"User '{id}' was not found.");
+            return ServiceResult<UserDetailsDto>.NotFound(string.Format(UserConstants.Errors.UserNotFoundByIdFormat, id));
         }
 
-        user.IsActive = request.IsActive.Value;
+        user.IsActive = request.IsActive!.Value;
         _userRepository.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -204,12 +190,87 @@ public sealed class UserService : IUserService
         return ServiceResult<UserDetailsDto>.Ok(_mapper.Map<UserDetailsDto>(updated ?? user));
     }
 
+    private static List<string> ValidateSearchQuery(UserQueryParameters query)
+    {
+        var errors = new List<string>();
+        if (query.Role.HasValue && !Enum.IsDefined(query.Role.Value))
+        {
+            errors.Add(UserConstants.Errors.InvalidRoleFilter);
+        }
+
+        return errors;
+    }
+
+    private static List<string> ValidateCreateUserRequest(CreateUserRequest request)
+    {
+        var errors = new List<string>();
+        if (!Enum.IsDefined(request.Role))
+        {
+            errors.Add(UserConstants.Errors.InvalidRole);
+        }
+
+        return errors;
+    }
+
+    private static List<string> ValidateUpdateProfileRequest(
+        UpdateUserProfileRequest request,
+        bool isAdmin,
+        Guid currentUserId,
+        Guid targetUserId)
+    {
+        var errors = new List<string>();
+
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        if (fullName.Length is < UserConstants.MinFullNameLength or > UserConstants.MaxFullNameLength)
+        {
+            errors.Add(ValidationConstants.FullNameLength);
+        }
+
+        var phoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
+        if (phoneNumber is not null && phoneNumber.Length > UserConstants.MaxPhoneNumberLength)
+        {
+            errors.Add(ValidationConstants.PhoneNumberLength);
+        }
+
+        if (request.Role.HasValue && !Enum.IsDefined(request.Role.Value))
+        {
+            errors.Add(UserConstants.Errors.InvalidRole);
+        }
+        else if (isAdmin && request.Role.HasValue && currentUserId == targetUserId && request.Role.Value != UserRole.Admin)
+        {
+            errors.Add(UserConstants.Errors.AdminCannotDemoteSelf);
+        }
+
+        return errors;
+    }
+
+    private static List<string> ValidateUpdateStatusRequest(
+        UpdateUserStatusRequest request,
+        Guid currentUserId,
+        Guid targetUserId)
+    {
+        var errors = new List<string>();
+
+        if (!request.IsActive.HasValue)
+        {
+            errors.Add(ValidationConstants.IsActiveRequired);
+            return errors;
+        }
+
+        if (currentUserId == targetUserId && !request.IsActive.Value)
+        {
+            errors.Add(UserConstants.Errors.AdminCannotDeactivateSelf);
+        }
+
+        return errors;
+    }
+
     private static ServiceResult<T> ForwardFailure<T>(ServiceResult failure) => failure.StatusCode switch
     {
-        401 => ServiceResult<T>.Unauthorized(failure.Error ?? "Unauthorized."),
-        403 => ServiceResult<T>.Forbidden(failure.Error ?? "Forbidden."),
-        404 => ServiceResult<T>.NotFound(failure.Error ?? "Not found."),
-        409 => ServiceResult<T>.Conflict(failure.Error ?? "Conflict."),
-        _ => ServiceResult<T>.BadRequest(failure.Error ?? "Request failed.")
+        401 => ServiceResult<T>.Unauthorized(failure.Error ?? ValidationConstants.DefaultUnauthorized),
+        403 => ServiceResult<T>.Forbidden(failure.Error ?? ValidationConstants.DefaultForbidden),
+        404 => ServiceResult<T>.NotFound(failure.Error ?? ValidationConstants.DefaultNotFound),
+        409 => ServiceResult<T>.Conflict(failure.Error ?? ValidationConstants.DefaultConflict),
+        _ => ServiceResult<T>.BadRequest(failure.Error ?? ValidationConstants.DefaultRequestFailed)
     };
 }

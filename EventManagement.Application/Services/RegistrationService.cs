@@ -3,6 +3,7 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Registrations;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 using System.Security.Cryptography;
@@ -11,8 +12,6 @@ namespace EventManagement.Application.Services;
 
 public sealed class RegistrationService : IRegistrationService
 {
-    private const string TicketAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
     private readonly IRegistrationRepository _registrationRepository;
     private readonly IEventRepository _eventRepository;
     private readonly IPaymentService _paymentService;
@@ -45,12 +44,13 @@ public sealed class RegistrationService : IRegistrationService
     {
         if (_currentUserService.UserId is not Guid userId)
         {
-            return ServiceResult<RegistrationDto>.Unauthorized("Authentication is required to register for an event.");
+            return ServiceResult<RegistrationDto>.Unauthorized(RegistrationConstants.Errors.RegisterAuthRequired);
         }
 
-        if (request.EventId == Guid.Empty)
+        var validationErrors = ValidateCreateRegistrationRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<RegistrationDto>.BadRequest("EventId is required.");
+            return ServiceResult<RegistrationDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -60,45 +60,46 @@ public sealed class RegistrationService : IRegistrationService
             var existingEvent = await _eventRepository.GetByIdAsync(request.EventId, ct);
             if (existingEvent is null)
             {
-                return ServiceResult<RegistrationDto>.NotFound($"Event '{request.EventId}' was not found.");
+                return ServiceResult<RegistrationDto>.NotFound(
+                    string.Format(EventConstants.Errors.NotFoundFormat, request.EventId));
             }
 
             if (existingEvent.Status == EventStatus.Cancelled)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Cannot register for a cancelled event.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.CancelledEvent);
             }
 
             if (existingEvent.Status != EventStatus.Published)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Event is not published and cannot accept registrations.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.EventNotPublished);
             }
 
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
             if (existingEvent.RegistrationStartAtUtc.HasValue && utcNow < existingEvent.RegistrationStartAtUtc.Value)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Registration window has not started yet.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.WindowNotStarted);
             }
 
             if (existingEvent.RegistrationEndAtUtc.HasValue && utcNow > existingEvent.RegistrationEndAtUtc.Value)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Registration window has closed.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.WindowClosed);
             }
 
             if (utcNow >= existingEvent.StartAtUtc)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Registration is closed because the event has already started.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.EventAlreadyStarted);
             }
 
             if (await _registrationRepository.HasActiveRegistrationAsync(request.EventId, userId, ct))
             {
-                return ServiceResult<RegistrationDto>.Conflict("You already have an active registration for this event.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.DuplicateActiveRegistration);
             }
 
             var activeRegistrations = await _eventRepository.GetActiveRegistrationCountAsync(request.EventId, ct);
             if (activeRegistrations >= existingEvent.Capacity)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Event has reached maximum capacity.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.CapacityReached);
             }
 
             var ticketCode = await GenerateUniqueTicketCodeAsync(utcNow, ct);
@@ -129,7 +130,7 @@ public sealed class RegistrationService : IRegistrationService
     {
         if (_currentUserService.UserId is not Guid userId)
         {
-            return ServiceResult<PagedResultDto<RegistrationDto>>.Unauthorized("Authentication is required.");
+            return ServiceResult<PagedResultDto<RegistrationDto>>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var normalized = NormalizeQuery(query);
@@ -148,23 +149,24 @@ public sealed class RegistrationService : IRegistrationService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<PagedResultDto<RegistrationDto>>.Unauthorized("Authentication is required.");
+            return ServiceResult<PagedResultDto<RegistrationDto>>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var existingEvent = await _eventRepository.GetByIdAsync(eventId, cancellationToken);
         if (existingEvent is null)
         {
-            return ServiceResult<PagedResultDto<RegistrationDto>>.NotFound($"Event '{eventId}' was not found.");
+            return ServiceResult<PagedResultDto<RegistrationDto>>.NotFound(
+                string.Format(EventConstants.Errors.NotFoundFormat, eventId));
         }
 
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
-        var isOwningOrganizer = _currentUserService.IsInRole(nameof(UserRole.Organizer)) &&
+        var isAdmin = _currentUserService.IsInRole(RoleConstants.Admin);
+        var isOwningOrganizer = _currentUserService.IsInRole(RoleConstants.Organizer) &&
                                 existingEvent.OrganizerId == currentUserId;
 
         if (!isAdmin && !isOwningOrganizer)
         {
             return ServiceResult<PagedResultDto<RegistrationDto>>.Forbidden(
-                "You do not have permission to view registrations for this event.");
+                RegistrationConstants.Errors.ViewEventRegistrationsForbidden);
         }
 
         var normalized = NormalizeQuery(query);
@@ -183,10 +185,10 @@ public sealed class RegistrationService : IRegistrationService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<RegistrationDto>.Unauthorized("Authentication is required.");
+            return ServiceResult<RegistrationDto>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var isAdmin = _currentUserService.IsInRole(RoleConstants.Admin);
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -195,17 +197,18 @@ public sealed class RegistrationService : IRegistrationService
             var registration = await _registrationRepository.GetByIdAsync(id, ct);
             if (registration is null)
             {
-                return ServiceResult<RegistrationDto>.NotFound($"Registration '{id}' was not found.");
+                return ServiceResult<RegistrationDto>.NotFound(
+                    string.Format(RegistrationConstants.Errors.NotFoundByIdFormat, id));
             }
 
             if (registration.UserId != currentUserId && !isAdmin)
             {
-                return ServiceResult<RegistrationDto>.Forbidden("You do not have permission to cancel this registration.");
+                return ServiceResult<RegistrationDto>.Forbidden(RegistrationConstants.Errors.CancelForbidden);
             }
 
             if (registration.Status == RegistrationStatus.Cancelled)
             {
-                return ServiceResult<RegistrationDto>.Conflict("Registration is already cancelled.");
+                return ServiceResult<RegistrationDto>.Conflict(RegistrationConstants.Errors.AlreadyCancelled);
             }
 
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -224,20 +227,31 @@ public sealed class RegistrationService : IRegistrationService
         }, cancellationToken);
     }
 
+    private static List<string> ValidateCreateRegistrationRequest(CreateRegistrationRequest request)
+    {
+        var errors = new List<string>();
+        if (request.EventId == Guid.Empty)
+        {
+            errors.Add(ValidationConstants.EventIdRequired);
+        }
+
+        return errors;
+    }
+
     private async Task<string> GenerateUniqueTicketCodeAsync(DateTime utcNow, CancellationToken cancellationToken)
     {
-        var datePart = utcNow.ToString("yyyyMMdd");
+        var datePart = utcNow.ToString(RegistrationConstants.TicketDateFormat);
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            var code = $"TKT-{datePart}-{RandomNumberGenerator.GetString(TicketAlphabet, 8)}";
+            var code = $"{RegistrationConstants.TicketPrefix}-{datePart}-{RandomNumberGenerator.GetString(RegistrationConstants.TicketAlphabet, 8)}";
             if (!await _registrationRepository.ExistsByTicketCodeAsync(code, cancellationToken))
             {
                 return code;
             }
         }
 
-        return $"TKT-{datePart}-{Guid.NewGuid():N}"[..25].ToUpperInvariant();
+        return $"{RegistrationConstants.TicketPrefix}-{datePart}-{Guid.NewGuid():N}"[..25].ToUpperInvariant();
     }
 
     private static RegistrationQueryParameters NormalizeQuery(RegistrationQueryParameters query)
@@ -249,7 +263,7 @@ public sealed class RegistrationService : IRegistrationService
             EventId = query.EventId,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy("RegisteredAtUtc desc"),
+            SortBy = query.GetNormalizedSortBy(RegistrationConstants.DefaultSortBy),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()

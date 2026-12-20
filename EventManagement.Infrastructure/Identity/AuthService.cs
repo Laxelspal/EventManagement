@@ -3,6 +3,7 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Auth;
 using EventManagement.Application.DTOs.Users;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
 using EventManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -16,8 +17,6 @@ namespace EventManagement.Infrastructure.Identity;
 /// </summary>
 public sealed class AuthService : IAuthService
 {
-    private const string InvalidCredentialsMessage = "Invalid email or password.";
-
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IIdentityUserProvisioner _identityUserProvisioner;
@@ -64,9 +63,10 @@ public sealed class AuthService : IAuthService
         CancellationToken cancellationToken = default)
     {
         var email = NormalizeEmail(request.Email);
-        if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(request.Password))
+        var validationErrors = ValidateLoginRequest(email, request.Password);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(string.Join(" ", validationErrors));
         }
 
         var normalizedEmail = _userManager.NormalizeEmail(email);
@@ -77,25 +77,24 @@ public sealed class AuthService : IAuthService
         if (appUser is null)
         {
             // Same message as a wrong password to prevent account enumeration.
-            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(UserConstants.Errors.InvalidCredentials);
         }
 
         if (await _userManager.IsLockedOutAsync(appUser))
         {
-            return ServiceResult<AuthResponse>.Unauthorized(
-                "Account is temporarily locked due to failed login attempts. Try again later.");
+            return ServiceResult<AuthResponse>.Unauthorized(UserConstants.Errors.AccountLocked);
         }
 
         if (!await _userManager.CheckPasswordAsync(appUser, request.Password))
         {
             await _userManager.AccessFailedAsync(appUser);
-            return ServiceResult<AuthResponse>.Unauthorized(InvalidCredentialsMessage);
+            return ServiceResult<AuthResponse>.Unauthorized(UserConstants.Errors.InvalidCredentials);
         }
 
         // Checked only after a correct password, so account status is not revealed to strangers.
         if (!appUser.DomainUser.IsActive || appUser.DomainUser.IsDeleted)
         {
-            return ServiceResult<AuthResponse>.Forbidden("Account is deactivated. Contact an administrator.");
+            return ServiceResult<AuthResponse>.Forbidden(UserConstants.Errors.AccountDeactivated);
         }
 
         if (await _userManager.GetAccessFailedCountAsync(appUser) > 0)
@@ -111,7 +110,7 @@ public sealed class AuthService : IAuthService
         var userId = _currentUserService.UserId;
         if (userId is null)
         {
-            return ServiceResult<UserSummaryDto>.Unauthorized("Authenticated user identifier claim is required.");
+            return ServiceResult<UserSummaryDto>.Unauthorized(UserConstants.Errors.UserIdClaimRequired);
         }
 
         var user = await _dbContext.DomainUsers
@@ -120,10 +119,21 @@ public sealed class AuthService : IAuthService
 
         if (user is null)
         {
-            return ServiceResult<UserSummaryDto>.NotFound("User was not found.");
+            return ServiceResult<UserSummaryDto>.NotFound(UserConstants.Errors.UserNotFound);
         }
 
         return ServiceResult<UserSummaryDto>.Ok(_mapper.Map<UserSummaryDto>(user));
+    }
+
+    private static List<string> ValidateLoginRequest(string normalizedEmail, string? password)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrEmpty(normalizedEmail) || string.IsNullOrEmpty(password))
+        {
+            errors.Add(UserConstants.Errors.InvalidCredentials);
+        }
+
+        return errors;
     }
 
     private AuthResponse BuildAuthResponse(User user)

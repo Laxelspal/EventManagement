@@ -3,6 +3,7 @@ using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Payments;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 
@@ -10,10 +11,6 @@ namespace EventManagement.Application.Services;
 
 public sealed class PaymentService : IPaymentService
 {
-    private const string SystemProviderName = "System";
-    private const string DefaultRefundReason = "Registration cancelled.";
-    private const string PendingCancelledReason = "Registration cancelled before payment completed.";
-
     private readonly IPaymentRepository _paymentRepository;
     private readonly IRegistrationRepository _registrationRepository;
     private readonly IPaymentSimulator _paymentSimulator;
@@ -46,34 +43,20 @@ public sealed class PaymentService : IPaymentService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<PaymentDto>.Unauthorized("Authentication is required to process payments.");
+            return ServiceResult<PaymentDto>.Unauthorized(PaymentConstants.Errors.ProcessAuthRequired);
         }
 
-        if (request.RegistrationId == Guid.Empty)
+        var validationErrors = ValidateSimulatePaymentRequest(request);
+        if (validationErrors.Count > 0)
         {
-            return ServiceResult<PaymentDto>.BadRequest("RegistrationId is required.");
-        }
-
-        if (!Enum.IsDefined(request.Outcome))
-        {
-            return ServiceResult<PaymentDto>.BadRequest("Invalid simulated payment outcome.");
+            return ServiceResult<PaymentDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
         var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
             ? null
             : request.IdempotencyKey.Trim();
 
-        if (idempotencyKey is not null && idempotencyKey.Length > 100)
-        {
-            return ServiceResult<PaymentDto>.BadRequest("IdempotencyKey must be 100 characters or fewer.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.FailureReason) && request.FailureReason.Trim().Length > 500)
-        {
-            return ServiceResult<PaymentDto>.BadRequest("FailureReason must be 500 characters or fewer.");
-        }
-
-        var isAdmin = _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var isAdmin = _currentUserService.IsInRole(RoleConstants.Admin);
 
         return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
@@ -82,12 +65,13 @@ public sealed class PaymentService : IPaymentService
             var registration = await _registrationRepository.GetByIdWithEventAsync(request.RegistrationId, ct);
             if (registration is null)
             {
-                return ServiceResult<PaymentDto>.NotFound($"Registration '{request.RegistrationId}' was not found.");
+                return ServiceResult<PaymentDto>.NotFound(
+                    string.Format(RegistrationConstants.Errors.NotFoundByIdFormat, request.RegistrationId));
             }
 
             if (registration.UserId != currentUserId && !isAdmin)
             {
-                return ServiceResult<PaymentDto>.Forbidden("You do not have permission to pay for this registration.");
+                return ServiceResult<PaymentDto>.Forbidden(PaymentConstants.Errors.PayForbidden);
             }
 
             if (idempotencyKey is not null)
@@ -101,17 +85,17 @@ public sealed class PaymentService : IPaymentService
 
             if (registration.Status == RegistrationStatus.Cancelled)
             {
-                return ServiceResult<PaymentDto>.Conflict("Cannot process payment for a cancelled registration.");
+                return ServiceResult<PaymentDto>.Conflict(PaymentConstants.Errors.CancelledRegistration);
             }
 
             if (registration.Event.Status == EventStatus.Cancelled)
             {
-                return ServiceResult<PaymentDto>.Conflict("Cannot process payment for a cancelled event.");
+                return ServiceResult<PaymentDto>.Conflict(PaymentConstants.Errors.CancelledEvent);
             }
 
             if (await _paymentRepository.HasSucceededPaymentAsync(registration.Id, ct))
             {
-                return ServiceResult<PaymentDto>.Conflict("Registration has already been paid.");
+                return ServiceResult<PaymentDto>.Conflict(PaymentConstants.Errors.AlreadyPaid);
             }
 
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -120,7 +104,7 @@ public sealed class PaymentService : IPaymentService
             Payment payment;
             if (isFreeEvent)
             {
-                var reference = await GenerateUniqueReferenceAsync(utcNow, "FREE", ct);
+                var reference = await GenerateUniqueReferenceAsync(utcNow, PaymentConstants.FreeReferencePrefix, ct);
                 payment = new Payment
                 {
                     RegistrationId = registration.Id,
@@ -128,7 +112,7 @@ public sealed class PaymentService : IPaymentService
                     Currency = registration.Event.Currency,
                     Status = PaymentStatus.Succeeded,
                     Method = PaymentMethod.Free,
-                    Provider = SystemProviderName,
+                    Provider = PaymentConstants.SystemProviderName,
                     TransactionReference = reference,
                     PaidAtUtc = utcNow,
                     IdempotencyKey = idempotencyKey
@@ -138,22 +122,18 @@ public sealed class PaymentService : IPaymentService
             }
             else
             {
-                if (!request.Method.HasValue || !Enum.IsDefined(request.Method.Value))
+                var methodErrors = ValidatePaidEventPaymentMethod(request.Method);
+                if (methodErrors.Count > 0)
                 {
-                    return ServiceResult<PaymentDto>.BadRequest("A valid payment method is required for paid events.");
-                }
-
-                if (request.Method.Value == PaymentMethod.Free)
-                {
-                    return ServiceResult<PaymentDto>.BadRequest("Payment method 'Free' is not valid for paid events.");
+                    return ServiceResult<PaymentDto>.BadRequest(string.Join(" ", methodErrors));
                 }
 
                 var simulation = _paymentSimulator.Simulate(new PaymentSimulationInput(
-                    request.Method.Value,
+                    request.Method!.Value,
                     request.Outcome,
                     request.FailureReason));
 
-                var reference = await GenerateUniqueReferenceAsync(utcNow, "SIM", ct);
+                var reference = await GenerateUniqueReferenceAsync(utcNow, PaymentConstants.SimulatedReferencePrefix, ct);
                 payment = new Payment
                 {
                     RegistrationId = registration.Id,
@@ -188,18 +168,18 @@ public sealed class PaymentService : IPaymentService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<PaymentDto>.Unauthorized("Authentication is required.");
+            return ServiceResult<PaymentDto>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var payment = await _paymentRepository.GetDetailsByIdAsync(id, cancellationToken);
         if (payment is null)
         {
-            return ServiceResult<PaymentDto>.NotFound($"Payment '{id}' was not found.");
+            return ServiceResult<PaymentDto>.NotFound(string.Format(PaymentConstants.Errors.NotFoundFormat, id));
         }
 
         if (!CanAccessRegistrationPayments(currentUserId, payment.Registration.UserId, payment.Registration.Event.OrganizerId))
         {
-            return ServiceResult<PaymentDto>.Forbidden("You do not have permission to view this payment.");
+            return ServiceResult<PaymentDto>.Forbidden(PaymentConstants.Errors.ViewForbidden);
         }
 
         return ServiceResult<PaymentDto>.Ok(_mapper.Map<PaymentDto>(payment));
@@ -211,19 +191,19 @@ public sealed class PaymentService : IPaymentService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<IReadOnlyList<PaymentDto>>.Unauthorized("Authentication is required.");
+            return ServiceResult<IReadOnlyList<PaymentDto>>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var registration = await _registrationRepository.GetByIdWithEventAsync(registrationId, cancellationToken);
         if (registration is null)
         {
-            return ServiceResult<IReadOnlyList<PaymentDto>>.NotFound($"Registration '{registrationId}' was not found.");
+            return ServiceResult<IReadOnlyList<PaymentDto>>.NotFound(
+                string.Format(RegistrationConstants.Errors.NotFoundByIdFormat, registrationId));
         }
 
         if (!CanAccessRegistrationPayments(currentUserId, registration.UserId, registration.Event.OrganizerId))
         {
-            return ServiceResult<IReadOnlyList<PaymentDto>>.Forbidden(
-                "You do not have permission to view payment history for this registration.");
+            return ServiceResult<IReadOnlyList<PaymentDto>>.Forbidden(PaymentConstants.Errors.ViewHistoryForbidden);
         }
 
         var history = await _paymentRepository.GetHistoryByRegistrationIdAsync(registrationId, cancellationToken);
@@ -236,7 +216,7 @@ public sealed class PaymentService : IPaymentService
     {
         if (_currentUserService.UserId is not Guid currentUserId)
         {
-            return ServiceResult<PagedResultDto<PaymentDto>>.Unauthorized("Authentication is required.");
+            return ServiceResult<PagedResultDto<PaymentDto>>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var normalized = NormalizeQuery(query);
@@ -254,7 +234,7 @@ public sealed class PaymentService : IPaymentService
     {
         if (_currentUserService.UserId is null)
         {
-            return ServiceResult<PagedResultDto<PaymentDto>>.Unauthorized("Authentication is required.");
+            return ServiceResult<PagedResultDto<PaymentDto>>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
         var normalized = NormalizeQuery(query);
@@ -278,7 +258,7 @@ public sealed class PaymentService : IPaymentService
         }
 
         var refundReason = string.IsNullOrWhiteSpace(registration.CancellationReason)
-            ? DefaultRefundReason
+            ? PaymentConstants.DefaultRefundReason
             : registration.CancellationReason.Trim();
 
         foreach (var payment in payments)
@@ -293,10 +273,60 @@ public sealed class PaymentService : IPaymentService
             else if (payment.Status == PaymentStatus.Pending)
             {
                 payment.Status = PaymentStatus.Failed;
-                payment.FailureReason = PendingCancelledReason;
+                payment.FailureReason = PaymentConstants.PendingCancelledReason;
                 _paymentRepository.Update(payment);
             }
         }
+    }
+
+    private static List<string> ValidateSimulatePaymentRequest(SimulatePaymentRequest request)
+    {
+        var errors = new List<string>();
+
+        if (request.RegistrationId == Guid.Empty)
+        {
+            errors.Add(ValidationConstants.RegistrationIdRequired);
+        }
+
+        if (!Enum.IsDefined(request.Outcome))
+        {
+            errors.Add(PaymentConstants.Errors.InvalidSimulatedOutcome);
+        }
+
+        var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
+            ? null
+            : request.IdempotencyKey.Trim();
+
+        if (idempotencyKey is not null && idempotencyKey.Length > PaymentConstants.MaxIdempotencyKeyLength)
+        {
+            errors.Add(PaymentConstants.Errors.IdempotencyKeyTooLong);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.FailureReason) &&
+            request.FailureReason.Trim().Length > PaymentConstants.MaxFailureReasonLength)
+        {
+            errors.Add(PaymentConstants.Errors.FailureReasonTooLong);
+        }
+
+        return errors;
+    }
+
+    private static List<string> ValidatePaidEventPaymentMethod(PaymentMethod? method)
+    {
+        var errors = new List<string>();
+
+        if (!method.HasValue || !Enum.IsDefined(method.Value))
+        {
+            errors.Add(PaymentConstants.Errors.MethodRequiredForPaidEvent);
+            return errors;
+        }
+
+        if (method.Value == PaymentMethod.Free)
+        {
+            errors.Add(PaymentConstants.Errors.FreeMethodInvalidForPaidEvent);
+        }
+
+        return errors;
     }
 
     private bool CanAccessRegistrationPayments(Guid currentUserId, Guid registrationUserId, Guid eventOrganizerId)
@@ -306,12 +336,12 @@ public sealed class PaymentService : IPaymentService
             return true;
         }
 
-        if (_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        if (_currentUserService.IsInRole(RoleConstants.Admin))
         {
             return true;
         }
 
-        return _currentUserService.IsInRole(nameof(UserRole.Organizer)) &&
+        return _currentUserService.IsInRole(RoleConstants.Organizer) &&
                eventOrganizerId == currentUserId;
     }
 
@@ -329,7 +359,8 @@ public sealed class PaymentService : IPaymentService
             }
         }
 
-        return $"{prefix}-{utcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..28].ToUpperInvariant();
+        var datePart = utcNow.ToString(PaymentConstants.ReferenceDateFormat);
+        return $"{prefix}-{datePart}-{Guid.NewGuid():N}"[..28].ToUpperInvariant();
     }
 
     private static PaymentQueryParameters NormalizeQuery(PaymentQueryParameters query)
@@ -343,7 +374,7 @@ public sealed class PaymentService : IPaymentService
             Method = query.Method,
             FromDateUtc = query.FromDateUtc,
             ToDateUtc = query.ToDateUtc,
-            SortBy = query.GetNormalizedSortBy("CreatedAt desc"),
+            SortBy = query.GetNormalizedSortBy(ValidationConstants.DefaultSortExpression),
             IsDescending = query.IsDescending,
             Skip = query.GetNormalizedSkip(),
             Take = query.GetNormalizedTake()

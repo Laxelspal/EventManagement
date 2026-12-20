@@ -2,7 +2,12 @@ namespace EventManagement.Domain.Constants;
 
 public static class UserConstants
 {
+    public const string DefaultSortBy = "CreatedAt asc, FullName asc";
     public const string BearerTokenType = "Bearer";
+
+    public const int MinFullNameLength = 2;
+    public const int MaxFullNameLength = 150;
+    public const int MaxPhoneNumberLength = 30;
 
     public static class Errors
     {
@@ -12,6 +17,7 @@ public static class UserConstants
         public const string AccountLocked = "Account is temporarily locked due to failed login attempts. Try again later.";
         public const string AccountDeactivated = "Account is deactivated. Contact an administrator.";
         public const string UserNotFound = "User was not found.";
+        public const string UserNotFoundByIdFormat = "User '{0}' was not found.";
         public const string RegistrationFailedValidation = "User registration failed due to validation errors.";
 
         public const string InvalidRoleFilter = "Invalid user role filter.";

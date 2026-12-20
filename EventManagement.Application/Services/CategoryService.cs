@@ -2,30 +2,22 @@ using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Categories;
+using EventManagement.Domain.Constants;
 using EventManagement.Domain.Entities;
-using EventManagement.Domain.Enums;
 using EventManagement.Domain.Inputs;
 
 namespace EventManagement.Application.Services;
 
-public sealed class CategoryService : ICategoryService
+public sealed class CategoryService(
+    ICategoryRepository categoryRepository,
+    ICurrentUserService currentUserService,
+    IUnitOfWork unitOfWork,
+    IMapper mapper) : ICategoryService
 {
-    private readonly ICategoryRepository _categoryRepository;
-    private readonly ICurrentUserService _currentUserService;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly IMapper _mapper;
-
-    public CategoryService(
-        ICategoryRepository categoryRepository,
-        ICurrentUserService currentUserService,
-        IUnitOfWork unitOfWork,
-        IMapper mapper)
-    {
-        _categoryRepository = categoryRepository;
-        _currentUserService = currentUserService;
-        _unitOfWork = unitOfWork;
-        _mapper = mapper;
-    }
+    private readonly ICategoryRepository _categoryRepository = categoryRepository;
+    private readonly ICurrentUserService _currentUserService = currentUserService;
+    private readonly IUnitOfWork _unitOfWork = unitOfWork;
+    private readonly IMapper _mapper = mapper;
 
     public async Task<ServiceResult<IReadOnlyList<CategoryDto>>> GetAllAsync(
         CategoryQueryParameters query,
@@ -33,8 +25,8 @@ public sealed class CategoryService : ICategoryService
     {
         var normalized = new CategoryQueryParameters
         {
-            IncludeInactive = query.IncludeInactive && _currentUserService.IsInRole(nameof(UserRole.Admin)),
-            SortBy = string.IsNullOrWhiteSpace(query.SortBy) ? "Name asc" : query.SortBy.Trim()
+            IncludeInactive = query.IncludeInactive && _currentUserService.IsInRole(RoleConstants.Admin),
+            SortBy = string.IsNullOrWhiteSpace(query.SortBy) ? CategoryConstants.DefaultSortBy : query.SortBy.Trim()
         };
 
         var categories = await _categoryRepository.ListAsync(normalized, cancellationToken);
@@ -46,7 +38,7 @@ public sealed class CategoryService : ICategoryService
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
         {
-            return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
+            return ServiceResult<CategoryDto>.NotFound(string.Format(CategoryConstants.Errors.NotFoundFormat, id));
         }
 
         return ServiceResult<CategoryDto>.Ok(_mapper.Map<CategoryDto>(category));
@@ -56,20 +48,22 @@ public sealed class CategoryService : ICategoryService
         CreateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
-        var normalized = await ValidateAndNormalizeAsync(
-            request.Name,
-            request.Description,
-            excludeCategoryId: null,
-            cancellationToken);
-
-        if (!normalized.IsSuccess)
+        var validationErrors = ValidateCategoryRequest(request.Name);
+        if (validationErrors.Count > 0)
         {
-            return normalized.StatusCode == 409
-                ? ServiceResult<CategoryDto>.Conflict(normalized.Error!)
-                : ServiceResult<CategoryDto>.BadRequest(normalized.Error!);
+            return ServiceResult<CategoryDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
-        var (name, slug, description) = normalized.Data;
+        var name = request.Name.Trim();
+        var slug = SlugGenerator.ToSlug(name);
+
+        var conflictError = await ValidateCategoryUniquenessAsync(name, slug, excludeCategoryId: null, cancellationToken);
+        if (conflictError is not null)
+        {
+            return ServiceResult<CategoryDto>.Conflict(conflictError);
+        }
+
+        var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         var input = _mapper.Map<CreateCategoryInput>(request);
         input.Name = name;
         input.Slug = slug;
@@ -88,26 +82,28 @@ public sealed class CategoryService : ICategoryService
         UpdateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
+        var validationErrors = ValidateCategoryRequest(request.Name);
+        if (validationErrors.Count > 0)
+        {
+            return ServiceResult<CategoryDto>.BadRequest(string.Join(" ", validationErrors));
+        }
+
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
         {
-            return ServiceResult<CategoryDto>.NotFound($"Category '{id}' was not found.");
+            return ServiceResult<CategoryDto>.NotFound(string.Format(CategoryConstants.Errors.NotFoundFormat, id));
         }
 
-        var normalized = await ValidateAndNormalizeAsync(
-            request.Name,
-            request.Description,
-            excludeCategoryId: id,
-            cancellationToken);
+        var name = request.Name.Trim();
+        var slug = SlugGenerator.ToSlug(name);
 
-        if (!normalized.IsSuccess)
+        var conflictError = await ValidateCategoryUniquenessAsync(name, slug, excludeCategoryId: id, cancellationToken);
+        if (conflictError is not null)
         {
-            return normalized.StatusCode == 409
-                ? ServiceResult<CategoryDto>.Conflict(normalized.Error!)
-                : ServiceResult<CategoryDto>.BadRequest(normalized.Error!);
+            return ServiceResult<CategoryDto>.Conflict(conflictError);
         }
 
-        var (name, slug, description) = normalized.Data;
+        var description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         var input = _mapper.Map<UpdateCategoryInput>(request);
         input.Name = name;
         input.Slug = slug;
@@ -126,7 +122,7 @@ public sealed class CategoryService : ICategoryService
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
         {
-            return ServiceResult.NotFound($"Category '{id}' was not found.");
+            return ServiceResult.NotFound(string.Format(CategoryConstants.Errors.NotFoundFormat, id));
         }
 
         if (!category.IsActive)
@@ -146,12 +142,12 @@ public sealed class CategoryService : ICategoryService
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
         {
-            return ServiceResult.NotFound($"Category '{id}' was not found.");
+            return ServiceResult.NotFound(string.Format(CategoryConstants.Errors.NotFoundFormat, id));
         }
 
         if (await _categoryRepository.HasEventsAsync(id, cancellationToken))
         {
-            return ServiceResult.Conflict("Cannot delete a category that has events. Deactivate the category instead.");
+            return ServiceResult.Conflict(CategoryConstants.Errors.CannotDeleteWithEvents);
         }
 
         _categoryRepository.Remove(category);
@@ -160,35 +156,42 @@ public sealed class CategoryService : ICategoryService
         return ServiceResult.Ok();
     }
 
-    private async Task<ServiceResult<(string Name, string Slug, string? Description)>> ValidateAndNormalizeAsync(
-        string rawName,
-        string? rawDescription,
-        Guid? excludeCategoryId,
-        CancellationToken cancellationToken)
+    private static List<string> ValidateCategoryRequest(string? rawName)
     {
+        var errors = new List<string>();
         var name = rawName?.Trim() ?? string.Empty;
+
         if (string.IsNullOrWhiteSpace(name))
         {
-            return ServiceResult<(string, string, string?)>.BadRequest("Category name is required.");
+            errors.Add(CategoryConstants.Errors.NameRequired);
+            return errors;
         }
 
         var slug = SlugGenerator.ToSlug(name);
         if (string.IsNullOrWhiteSpace(slug))
         {
-            return ServiceResult<(string, string, string?)>.BadRequest("Category name must contain alphanumeric characters.");
+            errors.Add(CategoryConstants.Errors.NameAlphanumericRequired);
         }
 
+        return errors;
+    }
+
+    private async Task<string?> ValidateCategoryUniquenessAsync(
+        string name,
+        string slug,
+        Guid? excludeCategoryId,
+        CancellationToken cancellationToken)
+    {
         if (await _categoryRepository.ExistsByNameAsync(name, excludeCategoryId, cancellationToken))
         {
-            return ServiceResult<(string, string, string?)>.Conflict($"A category named '{name}' already exists.");
+            return string.Format(CategoryConstants.Errors.DuplicateNameFormat, name);
         }
 
         if (await _categoryRepository.ExistsBySlugAsync(slug, excludeCategoryId, cancellationToken))
         {
-            return ServiceResult<(string, string, string?)>.Conflict($"A category with slug '{slug}' already exists.");
+            return string.Format(CategoryConstants.Errors.DuplicateSlugFormat, slug);
         }
 
-        var description = string.IsNullOrWhiteSpace(rawDescription) ? null : rawDescription.Trim();
-        return ServiceResult<(string, string, string?)>.Ok((name, slug, description));
+        return null;
     }
 }

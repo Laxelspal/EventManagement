@@ -2,6 +2,7 @@ namespace EventManagement.Domain.Constants;
 
 public static class EventConstants
 {
+    public const string DefaultSortBy = "StartAtUtc asc";
     public const string DefaultCurrency = "USD";
     public const string DefaultOnlineVenueName = "Online";
     public const string FallbackSlug = "event";
@@ -25,14 +26,20 @@ public static class EventConstants
 
     public static class Errors
     {
+        public const string NotFoundFormat = "Event '{0}' was not found.";
         public const string CreateAuthRequired = "Authentication is required to create an event.";
         public const string ManageForbidden = "You do not have permission to manage this event.";
         public const string InvalidStatus = "Invalid event status.";
+        public const string CannotUpdateWithStatusFormat = "Cannot update an event with status '{0}'.";
+        public const string CannotChangeStatusFormat = "Cannot change status of a {0} event.";
+        public const string CannotUpdateImageWithStatusFormat = "Cannot update the image of an event with status '{0}'.";
+        public const string CannotRemoveImageWithStatusFormat = "Cannot remove the image of an event with status '{0}'.";
         public const string DraftMustBePublishedBeforeCompleted = "A draft event must be published before it can be marked as completed.";
         public const string CannotRevertPublishedWithActiveRegistrations = "Cannot revert a published event to draft while active registrations exist.";
         public const string AlreadyCancelled = "Event is already cancelled.";
         public const string CannotCancelCompleted = "Completed events cannot be cancelled.";
         public const string CannotDeleteWithRegistrations = "Cannot delete an event that has existing registrations. Cancel the event instead.";
+        public const string CapacityBelowActiveRegistrationsFormat = "Capacity cannot be reduced below active registration count ({0}).";
 
         public const string ImageRequired = "An image file is required.";
         public const string ImageTooLarge = "Event image must be 5 MB or smaller.";

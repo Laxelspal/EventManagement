@@ -2,6 +2,8 @@ namespace EventManagement.Domain.Constants;
 
 public static class AttendanceConstants
 {
+    public const string DefaultSortBy = "CheckedInAtUtc asc";
+
     public static class Errors
     {
         public const string CheckInAuthRequired = "Authentication is required to check in attendees.";
@@ -19,5 +21,6 @@ public static class AttendanceConstants
         public const string AlreadyCheckedIn = "This registration has already been checked in.";
         public const string MustCheckInBeforeCheckOut = "Attendee must be checked in before checking out.";
         public const string AlreadyCheckedOut = "This registration has already been checked out.";
+        public const string OnlyConfirmedCanCheckInFormat = "Only confirmed registrations can be checked in (current status: {0}).";
     }
 }

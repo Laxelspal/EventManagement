@@ -2,6 +2,7 @@ namespace EventManagement.Domain.Constants;
 
 public static class RegistrationConstants
 {
+    public const string DefaultSortBy = "RegisteredAtUtc desc";
     public const string TicketPrefix = "TKT";
     public const string TicketDateFormat = "yyyyMMdd";
     public const string TicketAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -10,6 +11,7 @@ public static class RegistrationConstants
     {
         public const string RegisterAuthRequired = "Authentication is required to register for an event.";
         public const string NotFound = "Registration was not found.";
+        public const string NotFoundByIdFormat = "Registration '{0}' was not found.";
         public const string CancelledEvent = "Cannot register for a cancelled event.";
         public const string EventNotPublished = "Event is not published and cannot accept registrations.";
         public const string WindowNotStarted = "Registration window has not started yet.";

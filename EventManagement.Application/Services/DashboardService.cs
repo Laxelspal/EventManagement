@@ -1,7 +1,7 @@
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
 using EventManagement.Application.DTOs.Dashboard;
-using EventManagement.Domain.Enums;
+using EventManagement.Domain.Constants;
 
 namespace EventManagement.Application.Services;
 
@@ -23,12 +23,12 @@ public sealed class DashboardService : IDashboardService
     {
         if (_currentUserService.UserId is null)
         {
-            return ServiceResult<AdminDashboardDto>.Unauthorized("Authentication is required.");
+            return ServiceResult<AdminDashboardDto>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
-        if (!_currentUserService.IsInRole(nameof(UserRole.Admin)))
+        if (!_currentUserService.IsInRole(RoleConstants.Admin))
         {
-            return ServiceResult<AdminDashboardDto>.Forbidden("Admin access is required to view this dashboard.");
+            return ServiceResult<AdminDashboardDto>.Forbidden(UserConstants.Errors.AdminDashboardForbidden);
         }
 
         var dashboard = await _dashboardRepository.GetAdminDashboardAsync(cancellationToken);
@@ -40,16 +40,15 @@ public sealed class DashboardService : IDashboardService
     {
         if (_currentUserService.UserId is not Guid organizerId)
         {
-            return ServiceResult<OrganizerDashboardDto>.Unauthorized("Authentication is required.");
+            return ServiceResult<OrganizerDashboardDto>.Unauthorized(ValidationConstants.AuthenticationRequired);
         }
 
-        var isEventManager = _currentUserService.IsInRole(nameof(UserRole.Organizer)) ||
-                             _currentUserService.IsInRole(nameof(UserRole.Admin));
+        var isEventManager = _currentUserService.IsInRole(RoleConstants.Organizer) ||
+                             _currentUserService.IsInRole(RoleConstants.Admin);
 
         if (!isEventManager)
         {
-            return ServiceResult<OrganizerDashboardDto>.Forbidden(
-                "Organizer or Admin access is required to view this dashboard.");
+            return ServiceResult<OrganizerDashboardDto>.Forbidden(UserConstants.Errors.OrganizerDashboardForbidden);
         }
 
         var dashboard = await _dashboardRepository.GetOrganizerDashboardAsync(organizerId, cancellationToken);
