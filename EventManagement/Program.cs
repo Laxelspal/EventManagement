@@ -1,4 +1,5 @@
 using System.Text;
+using EventManagement;
 using EventManagement.Application;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
@@ -62,7 +63,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ValidAudience = jwt.Audience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SecretKey)),
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-            NameClaimType = "sub",
+            NameClaimType = AuthConstants.SubjectClaim,
             RoleClaimType = JwtTokenGenerator.RoleClaim,
             ClockSkew = TimeSpan.FromMinutes(1)
         };
@@ -75,7 +76,7 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
                 var rawId = context.Principal?.FindFirst(JwtTokenGenerator.DomainUserIdClaim)?.Value;
                 if (!Guid.TryParse(rawId, out var userId))
                 {
-                    context.Fail("Token does not contain a valid user identifier.");
+                    context.Fail(AuthConstants.Errors.InvalidTokenUserIdentifier);
                     return;
                 }
 
@@ -88,14 +89,14 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 
                 if (userState is null || !userState.IsActive)
                 {
-                    context.Fail("User account is inactive or no longer exists.");
+                    context.Fail(AuthConstants.Errors.InactiveOrDeletedAccount);
                     return;
                 }
 
                 var tokenRole = context.Principal?.FindFirst(JwtTokenGenerator.RoleClaim)?.Value;
                 if (!string.Equals(tokenRole, userState.Role.ToString(), StringComparison.Ordinal))
                 {
-                    context.Fail("User role has changed. Please sign in again.");
+                    context.Fail(AuthConstants.Errors.RoleChanged);
                 }
             },
             OnChallenge = async context =>
@@ -104,12 +105,12 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
                 await WriteErrorResponseAsync(
                     context.HttpContext,
                     StatusCodes.Status401Unauthorized,
-                    "Authentication is required. Provide a valid, unexpired Bearer token.");
+                    AuthConstants.Errors.ChallengeUnauthorized);
             },
             OnForbidden = context => WriteErrorResponseAsync(
                 context.HttpContext,
                 StatusCodes.Status403Forbidden,
-                "You do not have permission to perform this action.")
+                AuthConstants.Errors.Forbidden)
         };
     });
 
@@ -150,7 +151,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             .Select(kvp =>
             {
                 var messages = kvp.Value!.Errors
-                    .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid value." : e.ErrorMessage);
+                    .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? AppConstants.DefaultValidationFieldError : e.ErrorMessage);
                 return string.IsNullOrWhiteSpace(kvp.Key)
                     ? string.Join(" ", messages)
                     : $"{kvp.Key}: {string.Join(" ", messages)}";
@@ -159,7 +160,7 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
         var errorMessage = string.Join("; ", errors);
         if (string.IsNullOrWhiteSpace(errorMessage))
         {
-            errorMessage = "One or more validation errors occurred.";
+            errorMessage = AppConstants.DefaultValidationErrorSummary;
         }
 
         return new BadRequestObjectResult(ApiResponse<object>.Fail(errorMessage));
@@ -173,18 +174,18 @@ builder.Services.AddOpenApi(options =>
     {
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-        document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+        document.Components.SecuritySchemes[AuthConstants.BearerScheme] = new OpenApiSecurityScheme
         {
             Type = SecuritySchemeType.Http,
-            Scheme = "bearer",
-            BearerFormat = "JWT",
-            Description = "Paste the accessToken returned by POST /api/auth/login."
+            Scheme = AuthConstants.BearerSchemeLower,
+            BearerFormat = AuthConstants.JwtFormat,
+            Description = AppConstants.OpenApiBearerDescription
         };
 
         document.Security ??= [];
         document.Security.Add(new OpenApiSecurityRequirement
         {
-            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
+            [new OpenApiSecuritySchemeReference(AuthConstants.BearerScheme, document)] = []
         });
 
         return Task.CompletedTask;
@@ -200,18 +201,18 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.UseSwaggerUI(options =>
     {
-        options.SwaggerEndpoint("/openapi/v1.json", "v1");
+        options.SwaggerEndpoint(AppConstants.OpenApiDocumentEndpoint, AppConstants.OpenApiDocumentName);
         options.EnablePersistAuthorization();
     });
-    app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+    app.MapGet(AppConstants.RootRoute, () => Results.Redirect(AppConstants.SwaggerRoute)).ExcludeFromDescription();
 }
 
 app.UseHttpsRedirection();
 
 var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
-    ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+    ? Path.Combine(app.Environment.ContentRootPath, AppConstants.WebRootFolder)
     : app.Environment.WebRootPath;
-Directory.CreateDirectory(Path.Combine(webRootPath, "uploads", "events"));
+Directory.CreateDirectory(Path.Combine(webRootPath, AppConstants.UploadsFolder, AppConstants.EventsFolder));
 if (string.IsNullOrWhiteSpace(app.Environment.WebRootPath))
 {
     app.Environment.WebRootPath = webRootPath;
@@ -239,5 +240,3 @@ static Task WriteErrorResponseAsync(HttpContext httpContext, int statusCode, str
     httpContext.Response.StatusCode = statusCode;
     return httpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(error));
 }
-
-public partial class Program { }
