@@ -9,14 +9,8 @@ namespace EventManagement.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class AuthController : ApiControllerBase
+public sealed class AuthController(IAuthService authService) : ApiControllerBase
 {
-    private readonly IAuthService _authService;
-
-    public AuthController(IAuthService authService)
-    {
-        _authService = authService;
-    }
 
     /// <summary>Self-registration. Always creates an Attendee account and returns an access token.</summary>
     [HttpPost("register")]
@@ -25,7 +19,7 @@ public sealed class AuthController : ApiControllerBase
         [FromBody] RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _authService.RegisterAsync(request, cancellationToken);
+        var result = await authService.RegisterAsync(request, cancellationToken);
         return FromCreatedResult(result, nameof(Me), _ => null);
     }
 
@@ -36,7 +30,7 @@ public sealed class AuthController : ApiControllerBase
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _authService.LoginAsync(request, cancellationToken);
+        var result = await authService.LoginAsync(request, cancellationToken);
         return FromResult(result);
     }
 
@@ -44,5 +38,5 @@ public sealed class AuthController : ApiControllerBase
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<UserSummaryDto>>> Me(CancellationToken cancellationToken = default)
-        => FromResult(await _authService.GetCurrentUserAsync(cancellationToken));
+        => FromResult(await authService.GetCurrentUserAsync(cancellationToken));
 }

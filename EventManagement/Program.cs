@@ -1,4 +1,3 @@
-using System.Text;
 using EventManagement;
 using EventManagement.Application;
 using EventManagement.Application.Abstractions;
@@ -17,6 +16,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 

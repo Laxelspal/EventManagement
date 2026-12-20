@@ -1,32 +1,27 @@
-using System.Security.Claims;
-using System.Text;
 using EventManagement.Application.Abstractions;
 using EventManagement.Domain.Entities;
 using EventManagement.Options;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
+using System.Text;
 
 namespace EventManagement.Services;
 
-public sealed class JwtTokenGenerator : IJwtTokenGenerator
+public sealed class JwtTokenGenerator(
+    IOptions<JwtOptions> options,
+    TimeProvider timeProvider) : IJwtTokenGenerator
 {
     public const string DomainUserIdClaim = "domain_user_id";
     public const string RoleClaim = "role";
 
-    private readonly JwtOptions _options;
-    private readonly TimeProvider _timeProvider;
+    private readonly JwtOptions _options = options.Value;
     private readonly JsonWebTokenHandler _handler = new();
-
-    public JwtTokenGenerator(IOptions<JwtOptions> options, TimeProvider timeProvider)
-    {
-        _options = options.Value;
-        _timeProvider = timeProvider;
-    }
 
     public (string Token, DateTime ExpiresAtUtc) Generate(User user)
     {
-        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var expiresAtUtc = now.AddMinutes(_options.AccessTokenMinutes);
         var userId = user.Id.ToString();
 

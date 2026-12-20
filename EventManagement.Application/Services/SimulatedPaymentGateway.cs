@@ -1,6 +1,6 @@
-using System.Security.Cryptography;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Payments;
+using System.Security.Cryptography;
 
 namespace EventManagement.Application.Services;
 

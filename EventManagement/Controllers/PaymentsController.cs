@@ -10,21 +10,15 @@ namespace EventManagement.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class PaymentsController : ApiControllerBase
+public sealed class PaymentsController(IPaymentService paymentService) : ApiControllerBase
 {
-    private readonly IPaymentService _paymentService;
-
-    public PaymentsController(IPaymentService paymentService)
-    {
-        _paymentService = paymentService;
-    }
 
     [HttpPost("simulate")]
     public async Task<ActionResult<ApiResponse<PaymentDto>>> Simulate(
         [FromBody] SimulatePaymentRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _paymentService.SimulateAsync(request, cancellationToken);
+        var result = await paymentService.SimulateAsync(request, cancellationToken);
         if (result.IsSuccess && result.StatusCode == StatusCodes.Status201Created)
         {
             return FromCreatedResult(result, nameof(GetById), created => new { id = created.Id });
@@ -37,24 +31,24 @@ public sealed class PaymentsController : ApiControllerBase
     public async Task<ActionResult<ApiResponse<PaymentDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
-        => FromResult(await _paymentService.GetByIdAsync(id, cancellationToken));
+        => FromResult(await paymentService.GetByIdAsync(id, cancellationToken));
 
     [HttpGet("registrations/{registrationId:guid}")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PaymentDto>>>> GetByRegistrationId(
         Guid registrationId,
         CancellationToken cancellationToken = default)
-        => FromResult(await _paymentService.GetByRegistrationIdAsync(registrationId, cancellationToken));
+        => FromResult(await paymentService.GetByRegistrationIdAsync(registrationId, cancellationToken));
 
     [HttpGet("my")]
     public async Task<ActionResult<ApiResponse<PagedResultDto<PaymentDto>>>> GetMyPayments(
         [FromQuery] PaymentQueryParameters query,
         CancellationToken cancellationToken = default)
-        => FromResult(await _paymentService.GetMyPaymentsAsync(query, cancellationToken));
+        => FromResult(await paymentService.GetMyPaymentsAsync(query, cancellationToken));
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
     public async Task<ActionResult<ApiResponse<PagedResultDto<PaymentDto>>>> Search(
         [FromQuery] PaymentQueryParameters query,
         CancellationToken cancellationToken = default)
-        => FromResult(await _paymentService.SearchAsync(query, cancellationToken));
+        => FromResult(await paymentService.SearchAsync(query, cancellationToken));
 }

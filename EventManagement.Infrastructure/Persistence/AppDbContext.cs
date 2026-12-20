@@ -1,4 +1,3 @@
-using System.Reflection;
 using EventManagement.Application.Abstractions;
 using EventManagement.Domain.Common;
 using EventManagement.Domain.Entities;
@@ -7,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Reflection;
 
 namespace EventManagement.Infrastructure.Persistence;
 

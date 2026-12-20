@@ -9,28 +9,22 @@ namespace EventManagement.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class CategoriesController : ApiControllerBase
+public sealed class CategoriesController(ICategoryService categoryService) : ApiControllerBase
 {
-    private readonly ICategoryService _categoryService;
-
-    public CategoriesController(ICategoryService categoryService)
-    {
-        _categoryService = categoryService;
-    }
 
     [HttpGet]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<CategoryDto>>>> GetAll(
         [FromQuery] CategoryQueryParameters query,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.GetAllAsync(query, cancellationToken));
+        => FromResult(await categoryService.GetAllAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<CategoryDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.GetByIdAsync(id, cancellationToken));
+        => FromResult(await categoryService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
@@ -38,7 +32,7 @@ public sealed class CategoriesController : ApiControllerBase
         [FromBody] CreateCategoryRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _categoryService.CreateAsync(request, cancellationToken);
+        var result = await categoryService.CreateAsync(request, cancellationToken);
         return FromCreatedResult(result, nameof(GetById), created => new { id = created.Id });
     }
 
@@ -48,19 +42,19 @@ public sealed class CategoriesController : ApiControllerBase
         Guid id,
         [FromBody] UpdateCategoryRequest request,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.UpdateAsync(id, request, cancellationToken));
+        => FromResult(await categoryService.UpdateAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:guid}/deactivate")]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
     public async Task<ActionResult<ApiResponse<object>>> Deactivate(
         Guid id,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.DeactivateAsync(id, cancellationToken));
+        => FromResult(await categoryService.DeactivateAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
     public async Task<ActionResult<ApiResponse<object>>> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
-        => FromResult(await _categoryService.DeleteAsync(id, cancellationToken));
+        => FromResult(await categoryService.DeleteAsync(id, cancellationToken));
 }

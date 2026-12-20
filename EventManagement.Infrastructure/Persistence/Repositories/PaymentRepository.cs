@@ -1,4 +1,3 @@
-using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Payments;
@@ -6,6 +5,7 @@ using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Dynamic.Core;
 
 namespace EventManagement.Infrastructure.Persistence.Repositories;
 

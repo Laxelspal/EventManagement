@@ -1,9 +1,9 @@
-using System.Linq.Dynamic.Core;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Categories;
 using EventManagement.Domain.Entities;
 using EventManagement.Infrastructure.Persistence.Extensions;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Dynamic.Core;
 
 namespace EventManagement.Infrastructure.Persistence.Repositories;
 

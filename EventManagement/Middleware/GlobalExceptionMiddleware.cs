@@ -1,32 +1,24 @@
-using System.Text.Json;
 using EventManagement.Application.DTOs.Common;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace EventManagement.Middleware;
 
-public sealed class GlobalExceptionMiddleware
+public sealed class GlobalExceptionMiddleware(
+    RequestDelegate next,
+    ILogger<GlobalExceptionMiddleware> logger)
 {
-    private readonly RequestDelegate _next;
-    private readonly ILogger<GlobalExceptionMiddleware> _logger;
-
-    public GlobalExceptionMiddleware(
-        RequestDelegate next,
-        ILogger<GlobalExceptionMiddleware> logger)
-    {
-        _next = next;
-        _logger = logger;
-    }
 
     public async Task InvokeAsync(HttpContext context)
     {
         try
         {
-            await _next(context);
+            await next(context);
         }
         catch (OperationCanceledException ex) when (context.RequestAborted.IsCancellationRequested)
         {
-            _logger.LogInformation(
+            logger.LogInformation(
                 ex,
                 "Request aborted by client for {Method} {Path} (TraceId: {TraceId})",
                 context.Request.Method,
@@ -50,7 +42,7 @@ public sealed class GlobalExceptionMiddleware
 
         if (logAsError)
         {
-            _logger.LogError(
+            logger.LogError(
                 exception,
                 "Unhandled exception while processing {Method} {Path} (TraceId: {TraceId})",
                 context.Request.Method,
@@ -59,7 +51,7 @@ public sealed class GlobalExceptionMiddleware
         }
         else
         {
-            _logger.LogWarning(
+            logger.LogWarning(
                 exception,
                 "Handled exception ({StatusCode}) while processing {Method} {Path} (TraceId: {TraceId})",
                 statusCode,

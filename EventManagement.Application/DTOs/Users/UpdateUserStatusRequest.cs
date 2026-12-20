@@ -1,5 +1,5 @@
-using System.ComponentModel.DataAnnotations;
 using EventManagement.Domain.Constants;
+using System.ComponentModel.DataAnnotations;
 
 namespace EventManagement.Application.DTOs.Users;
 

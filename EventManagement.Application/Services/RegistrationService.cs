@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using AutoMapper;
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.Common;
@@ -6,6 +5,7 @@ using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Registrations;
 using EventManagement.Domain.Entities;
 using EventManagement.Domain.Enums;
+using System.Security.Cryptography;
 
 namespace EventManagement.Application.Services;
 

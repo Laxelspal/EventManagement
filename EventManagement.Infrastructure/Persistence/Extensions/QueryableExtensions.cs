@@ -1,6 +1,6 @@
-using System.Linq.Expressions;
 using EventManagement.Application.DTOs.Common;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace EventManagement.Infrastructure.Persistence.Extensions;
 

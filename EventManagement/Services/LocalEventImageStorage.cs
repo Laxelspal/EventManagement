@@ -2,19 +2,11 @@ using EventManagement.Application.Abstractions;
 
 namespace EventManagement.Services;
 
-public sealed class LocalEventImageStorage : IEventImageStorage
+public sealed class LocalEventImageStorage(
+    IWebHostEnvironment environment,
+    ILogger<LocalEventImageStorage> logger) : IEventImageStorage
 {
     private const string RelativePrefix = "/uploads/events/";
-    private readonly IWebHostEnvironment _environment;
-    private readonly ILogger<LocalEventImageStorage> _logger;
-
-    public LocalEventImageStorage(
-        IWebHostEnvironment environment,
-        ILogger<LocalEventImageStorage> logger)
-    {
-        _environment = environment;
-        _logger = logger;
-    }
 
     public async Task<string> SaveAsync(EventImageUpload upload, CancellationToken cancellationToken = default)
     {
@@ -82,7 +74,7 @@ public sealed class LocalEventImageStorage : IEventImageStorage
         }
         catch (IOException ex)
         {
-            _logger.LogWarning(ex, "Could not delete event image file {FilePath}", fullPath);
+            logger.LogWarning(ex, "Could not delete event image file {FilePath}", fullPath);
         }
 
         return Task.CompletedTask;
@@ -90,9 +82,9 @@ public sealed class LocalEventImageStorage : IEventImageStorage
 
     private string GetUploadsDirectory()
     {
-        var webRoot = string.IsNullOrWhiteSpace(_environment.WebRootPath)
-            ? Path.Combine(_environment.ContentRootPath, "wwwroot")
-            : _environment.WebRootPath;
+        var webRoot = string.IsNullOrWhiteSpace(environment.WebRootPath)
+            ? Path.Combine(environment.ContentRootPath, "wwwroot")
+            : environment.WebRootPath;
 
         return Path.Combine(webRoot, "uploads", "events");
     }

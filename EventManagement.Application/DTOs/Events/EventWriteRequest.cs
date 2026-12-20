@@ -1,6 +1,6 @@
-using System.ComponentModel.DataAnnotations;
 using EventManagement.Domain.Constants;
 using EventManagement.Domain.Enums;
+using System.ComponentModel.DataAnnotations;
 
 namespace EventManagement.Application.DTOs.Events;
 

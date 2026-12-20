@@ -10,27 +10,21 @@ namespace EventManagement.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class UsersController : ApiControllerBase
+public sealed class UsersController(IUserService userService) : ApiControllerBase
 {
-    private readonly IUserService _userService;
-
-    public UsersController(IUserService userService)
-    {
-        _userService = userService;
-    }
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
     public async Task<ActionResult<ApiResponse<PagedResultDto<UserSummaryDto>>>> Search(
         [FromQuery] UserQueryParameters query,
         CancellationToken cancellationToken = default)
-        => FromResult(await _userService.SearchAsync(query, cancellationToken));
+        => FromResult(await userService.SearchAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ApiResponse<UserDetailsDto>>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
-        => FromResult(await _userService.GetByIdAsync(id, cancellationToken));
+        => FromResult(await userService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
@@ -38,7 +32,7 @@ public sealed class UsersController : ApiControllerBase
         [FromBody] CreateUserRequest request,
         CancellationToken cancellationToken = default)
     {
-        var result = await _userService.CreateAsync(request, cancellationToken);
+        var result = await userService.CreateAsync(request, cancellationToken);
         return FromCreatedResult(result, nameof(GetById), created => new { id = created.Id });
     }
 
@@ -47,7 +41,7 @@ public sealed class UsersController : ApiControllerBase
         Guid id,
         [FromBody] UpdateUserProfileRequest request,
         CancellationToken cancellationToken = default)
-        => FromResult(await _userService.UpdateProfileAsync(id, request, cancellationToken));
+        => FromResult(await userService.UpdateProfileAsync(id, request, cancellationToken));
 
     [HttpPatch("{id:guid}/status")]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
@@ -55,5 +49,5 @@ public sealed class UsersController : ApiControllerBase
         Guid id,
         [FromBody] UpdateUserStatusRequest request,
         CancellationToken cancellationToken = default)
-        => FromResult(await _userService.UpdateStatusAsync(id, request, cancellationToken));
+        => FromResult(await userService.UpdateStatusAsync(id, request, cancellationToken));
 }
