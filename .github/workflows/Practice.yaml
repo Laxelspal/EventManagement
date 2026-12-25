@@ -1,0 +1,26 @@
+name: use actions
+on :
+ workflow_dispatch
+
+jobs:
+ use-actions:
+  runs-on: ubuntu-latest
+  steps : 
+   - name : repository checkout
+     uses : actions/checkout@v4
+
+   - name : uses nodejs 20
+     uses : actions/setdup-node@v4
+     with:
+      node-version : 22
+      cache : npm
+
+   - name : install the dependency
+     run : npm ci
+
+   - name : Build applications
+     run : npm run build 
+
+   - name : Test the application
+     run : npm  test
+     
