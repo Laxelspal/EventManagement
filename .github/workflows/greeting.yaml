@@ -5,5 +5,5 @@ jobs :
        runs-on : ubuntu-latest
        steps :
          - name : Great the user
-          run : echo "Welcome on Github actions"
+           run : echo "Welcome on Github actions"
    
