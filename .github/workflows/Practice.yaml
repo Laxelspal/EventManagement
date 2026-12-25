@@ -12,7 +12,7 @@ jobs:
    - name : uses nodejs 20
      uses : actions/setup-node@v4
      with:
-      node-version : 22
+      node-version : 22.x
       cache : npm
 
    - name : install the dependency
