@@ -2,7 +2,7 @@ name: Greeting the current Devloper
 on: push
 jobs : 
     show-greeting-msg:
-       runs-on : ubantu-latest
+       runs-on : ubuntu-latest
        steps :
          - name : "Great the user"
           run : echo "Welcome on Github actions"
