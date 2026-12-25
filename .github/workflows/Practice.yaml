@@ -1,6 +1,8 @@
 name: use actions
 on :
- workflow_dispatch
+ workflow_dispatch:
+  paths:
+    - '/EventManagement.ui'
 
 jobs:
  use-actions:
