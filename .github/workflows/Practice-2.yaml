@@ -1,0 +1,19 @@
+name : Trigger workflows with pull_request, schedule and workflow_dispatch with inputs, then filter by branch and path
+on :
+ pull_request: 
+   branches:
+     ["main"]
+
+jobs:
+   Run-on-pull-request:
+     runs-on: macos-13
+     steps:
+       - name : checkout  Repositoy
+         uses : actions/checkout@v4
+       
+       - name : Runs on each pull request created
+         run : echo "Successfully executed on PR created"
+
+         
+     
+       
