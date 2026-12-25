@@ -2,7 +2,7 @@ name: use actions
 on :
  workflow_dispatch:
   paths:
-    - '/EventManagement.ui'
+    - 'eventmanagement.ui'
 
 jobs:
  use-actions:
@@ -21,6 +21,7 @@ jobs:
      with:
       node-version : 22.x
       cache : 'npm'
+      cache-dependency-path: eventmanagement.ui/package-lock.json
 
    - name : install the dependency
      run : npm ci
