@@ -17,6 +17,19 @@ jobs :
    steps :
    - name : Greet current user
      run : echo "welcome to second ${{ github.actor}}"
+
+ third-greet:
+    needs: First-greet-user
+    runs-on: ubuntu-latest
+    steps:
+      - name: Greet current user
+        run: echo "Welcome to the third job, ${{ github.actor }}"
+ summary:
+    needs: [Second-greet-user, third-greet]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Finish
+        run: echo "All greetings are done"   
   
 
  
