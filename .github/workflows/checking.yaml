@@ -1,12 +1,16 @@
 #step1 naming the workflow
 name : Checking if the file exists
+
+# step2 Defining the event
 on :
   workflow_dispatch
+  
+# step 3 Defining the job  
 jobs : 
-  manual executable workflow:
-     runs-on : ubuntu-latest 
-     steps : 
-       - name : manual run the workflow
-        run : echo "Exceuted maunally successfully"
+  manual-executable-workflow :
+   runs-on : ubuntu-latest 
+   steps : 
+    - name : manual run the workflow
+      run : echo "Exceuted maunally successfully"
 
 
