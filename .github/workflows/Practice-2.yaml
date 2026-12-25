@@ -1,6 +1,8 @@
 name : Trigger workflows with pull_request, schedule and workflow_dispatch with inputs, then filter by branch and path
 on :
  workflow_dispatch: 
+ schedule:
+   - cron: '04 0 * * *'
  pull_request: 
    branches:
      ["main"]
