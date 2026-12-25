@@ -1,19 +1,10 @@
-name : cheching if the file exists 
-on : 
-  push :
-    branches: 
-     ["main"]
-
-jobs :
-    check-file-exists:
-      runs-on: ubuntu-latest
-      steps:
-        - name : Define the branch status
-          run : echo "before checking "
-
-        - name : Chechout repository 
-          uses: actions/checkout@v6
-
-        - name : run a success message 
-          run : echo "successfully uses the chekout "
-          
+name : Print Hello World
+on : push 
+jobs : 
+   print-hello-world:
+    runs-on: ubuntu-latest
+    steps:
+      - name : Print hello world
+        run : echo "Print hello world"
+        
+     
