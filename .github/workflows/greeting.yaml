@@ -1,7 +1,8 @@
 name: Greeting the current Devloper
 on: push
-jobs :
-    steps :
-       - name : "Great the user"
-        run : echo "Welcome on Github actions"
+jobs : 
+    show-greeting-msg:
+       steps :
+         - name : "Great the user"
+          run : echo "Welcome on Github actions"
    
