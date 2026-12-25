@@ -2,14 +2,14 @@ name : Trigger workflows with pull_request, schedule and workflow_dispatch with 
 on :
  workflow_dispatch: 
   inputs:
-    enviroment :
-     description : 'Enviroment variables'
-     required : true
-     type : choice
-     default : 
-     options:
-      - 'dev'
-      - 'staging'
+   enviroment :
+    description : 'Enviroment variables'
+    required : true
+    type : choice
+    default : 
+    options:
+     - 'dev'
+     - 'staging'
    debug-mode :
     description : 'Enabling the debug mode'
     required : false
