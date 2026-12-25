@@ -1,0 +1,21 @@
+name : multiple jobs 
+on :
+ push:
+   branches:
+     - main
+
+jobs :
+ First-greet-user:
+  runs-on: ubuntu-latest
+  steps :
+   - name : Greet current user
+     run : echo "welcome to first ${{ github.actor}}"
+     
+ Second-greet-user:
+   runs-on: ubuntu-latest
+   steps :
+   - name : Greet current user
+     run : echo "welcome to second ${{ github.actor}}"
+  
+
+ 
