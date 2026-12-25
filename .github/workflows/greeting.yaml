@@ -4,6 +4,6 @@ jobs :
     show-greeting-msg:
        runs-on : ubuntu-latest
        steps :
-         - name : "Great the user"
+         - name : Great the user
           run : echo "Welcome on Github actions"
    
