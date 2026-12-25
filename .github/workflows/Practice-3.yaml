@@ -12,6 +12,7 @@ jobs :
      run : echo "welcome to first ${{ github.actor}}"
      
  Second-greet-user:
+   needs: First-greet-user
    runs-on: ubuntu-latest
    steps :
    - name : Greet current user
