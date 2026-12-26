@@ -8,7 +8,7 @@ jobs:
 
   defaults:
       run:
-        working-directory: eventManagement.ui
+        working-directory: ./eventManagement.ui
         
   steps : 
    - name : repository checkout
