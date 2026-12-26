@@ -10,6 +10,9 @@ jobs:
    - name : repository checkout
      uses : actions/checkout@v4
 
+   - name: Check repository structure
+     run: ls -la
+
    - name : uses nodejs 20
      uses : actions/setup-node@v4
      with:
@@ -22,6 +25,7 @@ jobs:
 
    - name : Build applications
      run : npm run build 
+   
 
    - name : Test the application
      run : npm  test
