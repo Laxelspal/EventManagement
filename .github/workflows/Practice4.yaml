@@ -1,0 +1,40 @@
+name: UI CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ui/**'
+
+jobs:
+  build-ui:
+    runs-on: ubuntu-latest
+
+    # Optional: Set 'ui' as the default working directory for ALL run steps in this job
+    defaults:
+      run:
+        working-directory: ./ui
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          # Must be relative to the repo root, even if defaults.run.working-directory is set
+          cache-dependency-path: 'ui/package-lock.json'
+
+      - name: Install dependencies
+        run: npm ci
+        # If you didn't set 'defaults' at the job level, add this instead:
+        # working-directory: ./ui
+
+      - name: Build UI
+        run: npm run build
+
+      - name: Test application
+        run: npm test
+     
