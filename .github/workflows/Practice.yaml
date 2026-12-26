@@ -9,7 +9,7 @@ jobs:
 
     defaults:
       run:
-        working-directory: ./eventManagement.ui
+        working-directory: ./eventmanagement.ui
 
     steps:
       - name: Repository checkout
@@ -20,11 +20,17 @@ jobs:
         with:
           node-version: 22.x
 
+      - name: Check project files
+        run: ls -la
+
       - name: Install dependencies
         run: npm install
 
       - name: Build application
         run: npm run build
+
+      - name: Test application
+        run: npm test
 
       - name: Test application
         run: npm test
