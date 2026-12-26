@@ -1,8 +1,6 @@
 name: use actions
 on :
  workflow_dispatch:
-  paths:
-    - 'eventmanagement.ui'
 
 jobs:
  use-actions:
@@ -10,7 +8,7 @@ jobs:
 
   defaults:
       run:
-        working-directory: ./EventManagement.ui
+        working-directory: eventManagement.ui
         
   steps : 
    - name : repository checkout
