@@ -1,32 +1,31 @@
-name: use actions
-on :
- workflow_dispatch:
+name: Use Actions
+
+on:
+  workflow_dispatch:
 
 jobs:
- use-actions:
-  runs-on: ubuntu-latest
-        
-  steps : 
-   - name : repository checkout
-     uses : actions/checkout@v4
+  use-actions:
+    runs-on: ubuntu-latest
 
-   - name: Check repository structure
-     run: ls -la
+    defaults:
+      run:
+        working-directory: ./eventManagement.ui
 
-   - name : uses nodejs 20
-     uses : actions/setup-node@v4
-     with:
-      node-version : 22.x
-      cache : 'npm'
-      cache-dependency-path: eventmanagement.ui/package-lock.json
+    steps:
+      - name: Repository checkout
+        uses: actions/checkout@v4
 
-   - name : install the dependency
-     run : npm ci
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
 
-   - name : Build applications
-     run : npm run build 
-   
+      - name: Install dependencies
+        run: npm install
 
-   - name : Test the application
-     run : npm  test
+      - name: Build application
+        run: npm run build
+
+      - name: Test application
+        run: npm test
      
