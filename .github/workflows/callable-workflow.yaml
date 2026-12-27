@@ -11,6 +11,10 @@ jobs :
    - name : call the workflow from here 
      run : echo "Live with = ${{needs.call-deploy-workflow.outputs.deploy_Version}}"
 
+   - name: Run tests
+     id: test-step
+     run: npm test
+
  notify-failure :
   runs-on: ubuntu-latest
   steps:
