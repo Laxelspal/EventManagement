@@ -47,11 +47,11 @@ jobs :
  notify-cancelled :
   runs-on: ubuntu-latest
   steps:
-    - name: Run tests
-      id: test-step
-      run: npm test
+   - name: Run tests
+     id: test-step
+     run: npm test
       
-    - name : check if the manually cancelled
-      if : cancelled()
-      run : echo "I will run if request manually cancelled by user"   
+   - name : check if the manually cancelled
+     if : cancelled()
+     run : echo "I will run if request manually cancelled by user"   
      
