@@ -3,7 +3,7 @@ on : push
 
 jobs :
  call-deploy-workflow:
-  uses : ./.github/workflows/deploy.yaml
+  uses : ./.github/workflows/deployt.yaml
  verify:
   runs-on: ubuntu-latest
   needs : call-deploy-workflow
@@ -21,21 +21,21 @@ jobs :
  notify-success :
   runs-on: ubuntu-latest
   steps:
-   - name : check if the previous job fail
+   - name : check if the previous job succeed
      if : success()
      run : echo "prevoius job get succeed"   
 
  notify-always :
   runs-on: ubuntu-latest
   steps:
-   - name : check if the previous job fail
+   - name : always run
      if : always()
      run : echo "I will always run"
 
  notify-cancelled :
   runs-on: ubuntu-latest
   steps:
-   - name : check if the previous job fail
+   - name : check if the manually cancelled
      if : cancelled()
      run : echo "I will run if request manually cancelled by user"   
      
