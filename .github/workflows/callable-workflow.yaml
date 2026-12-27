@@ -1,0 +1,12 @@
+name : callable workflow
+on : push
+
+jobs :
+ call-deploy-workflow:
+  uses : ./.github/workflows/deploy.yaml
+ verify:
+  runs-on: ubuntu-latest
+  needs : call-deploy-workflow
+  steps:
+   - name : call the workflow from here 
+     run : echo "Live with = ${{needs.call-deploy-workflow.outputs.DeployId}}"
