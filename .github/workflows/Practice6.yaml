@@ -10,5 +10,12 @@ jobs :
 
    - name : Use of the secret
      run : echo "Secret store in repository = ${{secrets.Api_Key}}" | base64
+
+   - name : Use of the github context
+     run : | 
+        echo "Action = ${{github.action}}, Path = ${{github.action_path}}," 
+        echo "Repository Name = ${{github.action_repository}}" 
      
+
+   
   
