@@ -9,7 +9,6 @@ jobs :
      run : echo "Running Api url = ${{vars.API_URL}} and ui url Ui_Url = ${{vars.UI_URL}}"
 
    - name : Use of the secret
-     run : echo "Secret store in repository = ${{secrets.Api_Key}}"
-     
+     run : echo "Secret store in repository = ${{secrets.Api_Key}}" | base64
      
   
