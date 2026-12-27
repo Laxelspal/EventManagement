@@ -1,0 +1,11 @@
+name : Use of the repository variables
+on : push
+
+Jobs : 
+ Use-the-repository-variables:
+  runs-on: ubuntu-latest
+  steps :
+   - name : Use of repository Variables
+     run : "Running Api url = ${{API_Url}} and ui url Ui_Url = {{UI.Url}"
+     
+  
