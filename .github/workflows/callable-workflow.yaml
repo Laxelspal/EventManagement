@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Run tests
         id: test-step
-        run: npm test
+        run: exit 1
 
       - name: Check if the previous step failed
         if: failure()
@@ -32,7 +32,7 @@ jobs:
     steps:
       - name: Run tests
         id: test-step
-        run: npm test
+        run: exit 1
 
       - name: Check if the previous step succeeded
         if: success()
@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: Run tests
         id: test-step
-        run: npm test
+        run: exit 1
 
       - name: Always run
         if: always()
@@ -56,7 +56,7 @@ jobs:
     steps:
       - name: Run tests
         id: test-step
-        run: npm test
+        run: exit 1
 
       - name: Check if manually cancelled
         if: cancelled()
