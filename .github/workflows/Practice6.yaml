@@ -7,5 +7,9 @@ jobs :
   steps :
    - name : Use of repository Variables
      run : echo "Running Api url = ${{vars.API_URL}} and ui url Ui_Url = ${{vars.UI_URL}}"
+
+   - name : Use of the secret
+     run : echo "Secret store in repository = ${{secrets.Api_Key}}"
+     
      
   
