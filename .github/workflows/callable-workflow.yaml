@@ -9,4 +9,4 @@ jobs :
   needs : call-deploy-workflow
   steps:
    - name : call the workflow from here 
-     run : echo "Live with = ${{needs.call-deploy-workflow.outputs.DeployId}}"
+     run : echo "Live with = ${{needs.call-deploy-workflow.outputs.deploy_Version}}"
