@@ -7,9 +7,9 @@ jobs :
   steps:
    - name : Define the output
      id : deployIdAndName
-     run : echo "deployId = 12.8.9" >>"$GITHUB_OUTPUT"
+     run : echo "deployId=12.8.9" >>"$GITHUB_OUTPUT"
      
    - name : Use the deploy variable
-     run : echo "Deplying with deployid = ${{steps.deployIdAndName.outputs.deployId}}"
+     run : echo "Depolying with deployid = ${{steps.deployIdAndName.outputs.deployId}}"
      
      
