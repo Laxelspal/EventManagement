@@ -1,49 +1,32 @@
-name: Callable workflow
+name: Test status check functions
 
 on: push
 
 jobs:
-  call-deploy-workflow:
-    uses: ./.github/workflows/deploy.yaml
-
-  verify:
-    runs-on: ubuntu-latest
-    needs: call-deploy-workflow
-
-    steps:
-      - name: Verify deployment version
-        run: echo "Live with = ${{ needs.call-deploy-workflow.outputs.deploy_Version }}"
-
   notify-failure:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Run tests
-        id: test-step
+      - name: Simulate failure
         run: exit 1
 
-      - name: Check if the previous step failed
+      - name: Check failure
         if: failure()
         run: echo "Previous step failed"
 
   notify-success:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Run tests
-        id: test-step
-        run: exit 1
+      - name: Simulate success
+        run: echo "Task completed"
 
-      - name: Check if the previous step succeeded
+      - name: Check success
         if: success()
         run: echo "Previous step succeeded"
 
   notify-always:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Run tests
-        id: test-step
+      - name: Simulate failure
         run: exit 1
 
       - name: Always run
@@ -52,12 +35,10 @@ jobs:
 
   notify-cancelled:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Run tests
-        id: test-step
-        run: exit 1
+      - name: Wait for cancellation
+        run: sleep 60
 
-      - name: Check if manually cancelled
+      - name: Check cancellation
         if: cancelled()
-        run: echo "I will run if manually cancelled by the user"
+        run: echo "Workflow was cancelled"
