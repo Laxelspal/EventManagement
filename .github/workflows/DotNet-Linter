@@ -1,7 +1,8 @@
-
 name: Add Lint Test
 
-on: push
+on:
+  push:
+  workflow_dispatch:
 
 jobs:
   add-lint-test:
