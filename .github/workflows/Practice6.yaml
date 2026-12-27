@@ -6,6 +6,6 @@ jobs :
   runs-on: ubuntu-latest
   steps :
    - name : Use of repository Variables
-     run : "Running Api url = ${{vars.API_Url}} and ui url Ui_Url = {{vars.UI.Url}"
+     run : "Running Api url = ${{vars.API_URL}} and ui url Ui_Url = {{vars.UI.URL}"
      
   
