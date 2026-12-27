@@ -1,57 +1,63 @@
-name : callable workflow
-on : push
+name: Callable workflow
 
-jobs :
- call-deploy-workflow:
-  uses : ./.github/workflows/deploy.yaml
- verify:
-  runs-on: ubuntu-latest
-  needs : call-deploy-workflow
-  steps:
-   - name : call the workflow from here 
-     run : echo "Live with = ${{needs.call-deploy-workflow.outputs.deploy_Version}}"
+on: push
 
- notify-failure :
-  runs-on: ubuntu-latest
-  steps:
-   - name: Run tests
-     id: test-step
-     run: npm test
-     
-   - name : check if the previous job fail
-     if : failure()
-     run : echo "prevoius job get failed"
+jobs:
+  call-deploy-workflow:
+    uses: ./.github/workflows/deploy.yaml
 
- notify-success :
-  runs-on: ubuntu-latest
-  steps:
-   - name: Run tests
-     id: test-step
-     run: npm test
-     
-   - name : check if the previous job succeed
-     if : success()
-     run : echo "prevoius job get succeed"   
+  verify:
+    runs-on: ubuntu-latest
+    needs: call-deploy-workflow
 
- notify-always :
-  runs-on: ubuntu-latest
-  steps:
-   - name: Run tests
-     id: test-step
-     run: npm test
-     
-   - name : always run
-     if : always()
-     run : echo "I will always run"
+    steps:
+      - name: Verify deployment version
+        run: echo "Live with = ${{ needs.call-deploy-workflow.outputs.deploy_Version }}"
 
- notify-cancelled :
-  runs-on: ubuntu-latest
-  steps:
-   - name: Run tests
-     id: test-step
-     run: npm test
-      
-   - name : check if the manually cancelled
-     if : cancelled()
-     run : echo "I will run if request manually cancelled by user"   
-     
+  notify-failure:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run tests
+        id: test-step
+        run: npm test
+
+      - name: Check if the previous step failed
+        if: failure()
+        run: echo "Previous step failed"
+
+  notify-success:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run tests
+        id: test-step
+        run: npm test
+
+      - name: Check if the previous step succeeded
+        if: success()
+        run: echo "Previous step succeeded"
+
+  notify-always:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run tests
+        id: test-step
+        run: npm test
+
+      - name: Always run
+        if: always()
+        run: echo "I will always run"
+
+  notify-cancelled:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run tests
+        id: test-step
+        run: npm test
+
+      - name: Check if manually cancelled
+        if: cancelled()
+        run: echo "I will run if manually cancelled by the user"
