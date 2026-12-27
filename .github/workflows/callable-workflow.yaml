@@ -11,13 +11,13 @@ jobs :
    - name : call the workflow from here 
      run : echo "Live with = ${{needs.call-deploy-workflow.outputs.deploy_Version}}"
 
-   - name: Run tests
-     id: test-step
-     run: npm test
-
  notify-failure :
   runs-on: ubuntu-latest
   steps:
+   - name: Run tests
+     id: test-step
+     run: npm test
+     
    - name : check if the previous job fail
      if : failure()
      run : echo "prevoius job get failed"
@@ -25,6 +25,10 @@ jobs :
  notify-success :
   runs-on: ubuntu-latest
   steps:
+   - name: Run tests
+     id: test-step
+     run: npm test
+     
    - name : check if the previous job succeed
      if : success()
      run : echo "prevoius job get succeed"   
@@ -32,6 +36,10 @@ jobs :
  notify-always :
   runs-on: ubuntu-latest
   steps:
+   - name: Run tests
+     id: test-step
+     run: npm test
+     
    - name : always run
      if : always()
      run : echo "I will always run"
@@ -39,7 +47,11 @@ jobs :
  notify-cancelled :
   runs-on: ubuntu-latest
   steps:
-   - name : check if the manually cancelled
-     if : cancelled()
-     run : echo "I will run if request manually cancelled by user"   
+    - name: Run tests
+      id: test-step
+      run: npm test
+      
+    - name : check if the manually cancelled
+      if : cancelled()
+      run : echo "I will run if request manually cancelled by user"   
      
