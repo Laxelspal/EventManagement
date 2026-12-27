@@ -17,7 +17,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore dependencies
-        run: dotnet restore EventManagement/EventManagement.sln
+        run: dotnet restore EventManagement.sln
 
       - name: Build and check code
-        run: dotnet build EventManagement/EventManagement.sln --no-restore -warnaserror
+        run: dotnet build EventManagement.sln --no-restore -warnaserror
