@@ -1,0 +1,19 @@
+name  : Deply workflow
+on : 
+ workflow_call:
+   outputs:
+     deploy_Url :
+      description: "Deploying the url "
+      value: ${{jobs.deploy.outputs.dotnet-version}}
+
+jobs : 
+ deploy:
+  runs-on: ubuntu-latest
+  steps:
+   - name : Define  the output variable background
+     id : dotnet-version
+     run : echo "dotnet_V=22.0.1" >>$GITHUB_OUTPUT
+
+  outputs:
+    dotnet-version : ${{steps.dotnet-version.outputs.dotnet_V}}
+ 
