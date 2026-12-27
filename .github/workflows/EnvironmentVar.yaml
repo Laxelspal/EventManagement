@@ -15,5 +15,5 @@ jobs :
    - name : use the workflow lavel env variable
      env :
       Step_Level : "For all Step"
-     run : echo "Workflow Level = $App_Env , Now For job level = $Job_Run , Step Level = $Job_Run"
+     run : echo "Workflow Level = $App_Env , Now For job level = $Job_Run , Step Level = $Step_Level"
      
