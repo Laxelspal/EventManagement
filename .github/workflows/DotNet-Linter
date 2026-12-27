@@ -1,0 +1,23 @@
+
+name: Add Lint Test
+
+on: push
+
+jobs:
+  add-lint-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore EventManagement/EventManagement.sln
+
+      - name: Build and check code
+        run: dotnet build EventManagement/EventManagement.sln --no-restore -warnaserror
