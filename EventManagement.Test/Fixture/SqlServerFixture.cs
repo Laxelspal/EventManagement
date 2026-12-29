@@ -5,7 +5,7 @@ namespace EventManagement.Test.Fixture;
 public class SqlServerFixture : IAsyncLifetime
 {
     private readonly MsSqlContainer _sqlContainer = new MsSqlBuilder()
-        .WithPassword("test123")
+        .WithPassword("TestPassword@123")
         .Build();
 
     public string ConnectionString => _sqlContainer.GetConnectionString();
