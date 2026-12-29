@@ -19,13 +19,7 @@ jobs :
      run : dotnet restore EventManagement.Test/EventManagement.Test.csproj
 
    - name: Run tests
-     run: >
-          dotnet test EventManagement.Test/EventManagement.Test.csproj
-          --configuration Release
-          --no-build
-          --logger "trx;LogFileName=test-results.trx"
-          --results-directory TestResults
-          --collect:"XPlat Code Coverage"
+     run: dotnet test EventManagement.Test/EventManagement.Test.csproj --configuration Release --logger trx
 
    - name : Upload the code coverage
      if : always()
