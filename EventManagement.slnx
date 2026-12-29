@@ -5,6 +5,7 @@
   <Project Path="EventManagement.Application/EventManagement.Application.csproj" />
   <Project Path="EventManagement.Domain/EventManagement.Domain.csproj" />
   <Project Path="EventManagement.Infrastructure/EventManagement.Infrastructure.csproj" />
+  <Project Path="EventManagement.Test/EventManagement.Test.csproj" Id="af3aced7-2599-4b1b-8cfe-d42e0a776b85" />
   <Project Path="EventManagement.UI/EventManagement.UI.esproj">
     <Build />
     <Deploy />

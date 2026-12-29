@@ -239,4 +239,7 @@ static Task WriteErrorResponseAsync(HttpContext httpContext, int statusCode, str
 
     httpContext.Response.StatusCode = statusCode;
     return httpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(error));
+
 }
+
+public partial class Program { }
