@@ -16,7 +16,7 @@ jobs :
       dotnet-vertion : '10.0.x'
 
    - name : Resotore Files
-     run : dotnet restore EventManagement.Test/EventManagement.Test.csproj --configuration Release --no-restore
+     run : dotnet restore EventManagement.Test/EventManagement.Test.csproj
 
    - name: Run tests
      run: >
