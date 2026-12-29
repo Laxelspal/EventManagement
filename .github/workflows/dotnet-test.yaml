@@ -1,0 +1,44 @@
+name : writing the test for the application
+on :
+ push :
+  branches: main
+
+jobs :
+ Run-app-Test:
+  runs-on: ubuntu-latest
+  steps:
+   - name : Repository Checkout
+     uses : actions/checkout@v4
+
+   - name : Setup dotnet Sdk
+     uses : actions/setup-dotnet@v4
+     with : 
+      dotnet-vertion : '10.0.x'
+
+   - name : Resotore Files
+     run : dotnet restore EventManagement.Test/EventManagement.Test.csproj --configuration Release --no-restore
+
+   - name: Run tests
+     run: >
+          dotnet test EventManagement.Test/EventManagement.Test.csproj
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory TestResults
+          --collect:"XPlat Code Coverage"
+
+   - name : Upload the code coverage
+     if : always()
+     uses : actions/upload@v4
+     with :
+      name: test-results-and-coverage
+      path : TestResults
+      if-no-files-found : ignore
+      
+      
+     
+      
+     
+
+  
+  
