@@ -314,18 +314,18 @@ public sealed class EventService : IEventService
             return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
-        var previousImageUrl = existingEvent.ImageUrl;
-        var savedImageUrl = await _eventImageStorage.SaveAsync(upload, cancellationToken);
+        string? previousImageUrl = existingEvent.ImageUrl;
+        EventImageUploadResult uploadResult = await _eventImageStorage.SaveAsync(upload, cancellationToken);
 
         try
         {
-            existingEvent.ImageUrl = savedImageUrl;
+            existingEvent.ImageUrl = uploadResult.ImageUrl;
             _eventRepository.Update(existingEvent);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch
         {
-            await _eventImageStorage.DeleteAsync(savedImageUrl, CancellationToken.None);
+            await _eventImageStorage.DeleteAsync(uploadResult.PublicId, CancellationToken.None);
             throw;
         }
 

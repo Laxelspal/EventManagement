@@ -8,7 +8,7 @@ public sealed class LocalEventImageStorage(
 {
     private const string RelativePrefix = "/uploads/events/";
 
-    public async Task<string> SaveAsync(EventImageUpload upload, CancellationToken cancellationToken = default)
+    public async Task<EventImageUploadResult> SaveAsync(EventImageUpload upload, CancellationToken cancellationToken = default)
     {
         var uploadsDirectory = GetUploadsDirectory();
         Directory.CreateDirectory(uploadsDirectory);
@@ -37,7 +37,7 @@ public sealed class LocalEventImageStorage(
 
         await upload.Content.CopyToAsync(output, cancellationToken);
 
-        return $"{RelativePrefix}{fileName}";
+        return new EventImageUploadResult($"{RelativePrefix}{fileName}", null);
     }
 
     public Task DeleteAsync(string? imageUrl, CancellationToken cancellationToken = default)

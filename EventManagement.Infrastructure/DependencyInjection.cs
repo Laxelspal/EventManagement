@@ -2,6 +2,7 @@ using CloudinaryDotNet;
 using EventManagement.Application.Abstractions;
 using EventManagement.Infrastructure.Identity;
 using EventManagement.Infrastructure.Options;
+using EventManagement.Infrastructure.Storage;
 using EventManagement.Infrastructure.Persistence;
 using EventManagement.Infrastructure.Persistence.Interceptors;
 using EventManagement.Infrastructure.Persistence.Repositories;
@@ -75,13 +76,15 @@ public static class DependencyInjection
 
         services.AddSingleton(sp =>
         {
-            var options = sp.GetRequiredService<IOptions<CloudinaryOptions>>().Value;
-            var account = new Account(options.CloudName, options.ApiKey, options.ApiSecret);
+            CloudinaryOptions options = sp.GetRequiredService<IOptions<CloudinaryOptions>>().Value;
+            Account account = new(options.CloudName, options.ApiKey, options.ApiSecret);
             return new Cloudinary(account)
             {
                 Api = { Secure = true }
             };
         });
+
+        services.AddSingleton<IEventImageStorage, CloudinaryEventImageStorage>();
 
         return services;
     }

@@ -23,7 +23,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-builder.Services.AddSingleton<IEventImageStorage, LocalEventImageStorage>();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
