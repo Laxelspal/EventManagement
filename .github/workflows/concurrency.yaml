@@ -1,0 +1,22 @@
+name : control concurrency in workflow
+on :
+ push :
+  branches: main
+
+concurrency:
+  group: "${{github.workflow}}{{github.ref}}"
+  cancel-in-progress: true
+
+jobs :
+ use-concurrency:
+  runs-on : ubuntu-latest
+  steps :
+   - name : repository checkout 
+     uses : actions/checkout@v4
+
+   - name : just show a success message
+     run : echo "Successfully delted all concurrent running workflow"
+     
+  
+
+  
