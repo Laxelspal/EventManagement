@@ -3,10 +3,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace EventManagement.Application.DTOs.Auth;
 
-/// <summary>
-/// Public self-registration payload. Intentionally has no Role property:
-/// every self-registered account is created as an Attendee on the server.
-/// </summary>
+// Public self-registration payload; every self-registered account is created as an Attendee.
 public sealed class RegisterRequest
 {
     [Required]

@@ -1,4 +1,5 @@
-﻿using EventManagement.Infrastructure.Persistence;
+﻿using EventManagement.Application.Abstractions;
+using EventManagement.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             {
                 options.UseInMemoryDatabase("TestDb");
             });
+
+            services.RemoveAll<IEventImageStorage>();
+            services.AddSingleton<IEventImageStorage, FakeEventImageStorage>();
         });
 
     }

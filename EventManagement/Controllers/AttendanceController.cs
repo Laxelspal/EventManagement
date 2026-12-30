@@ -14,19 +14,19 @@ public sealed class AttendanceController(IAttendanceService attendanceService) :
 {
 
     [HttpPost("check-in")]
-    public async Task<ActionResult<ApiResponse<AttendanceDto>>> CheckIn(
+    public async Task<ActionResult<AttendanceDto>> CheckIn(
         [FromBody] CheckInAttendanceRequest request,
         CancellationToken cancellationToken = default)
         => FromResult(await attendanceService.CheckInAsync(request, cancellationToken));
 
     [HttpPost("check-out")]
-    public async Task<ActionResult<ApiResponse<AttendanceDto>>> CheckOut(
+    public async Task<ActionResult<AttendanceDto>> CheckOut(
         [FromBody] CheckOutAttendanceRequest request,
         CancellationToken cancellationToken = default)
         => FromResult(await attendanceService.CheckOutAsync(request, cancellationToken));
 
     [HttpGet("/api/events/{id:guid}/attendance")]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<AttendanceDto>>>> GetEventAttendance(
+    public async Task<ActionResult<PagedResultDto<AttendanceDto>>> GetEventAttendance(
         Guid id,
         [FromQuery] AttendanceQueryParameters query,
         CancellationToken cancellationToken = default)

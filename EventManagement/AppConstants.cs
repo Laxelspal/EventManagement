@@ -10,8 +10,4 @@ public static class AppConstants
     public const string OpenApiDocumentName = "v1";
     public const string RootRoute = "/";
     public const string SwaggerRoute = "/swagger";
-
-    public const string WebRootFolder = "wwwroot";
-    public const string UploadsFolder = "uploads";
-    public const string EventsFolder = "events";
 }

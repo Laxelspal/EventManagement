@@ -277,11 +277,14 @@ public sealed class EventService : IEventService
             return ServiceResult.Conflict(EventConstants.Errors.CannotDeleteWithRegistrations);
         }
 
-        var existingImageUrl = existingEvent.ImageUrl;
+        string? existingImagePublicId = existingEvent.ImagePublicId;
         _eventRepository.Remove(existingEvent);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _eventImageStorage.DeleteAsync(existingImageUrl, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(existingImagePublicId))
+        {
+            await _eventImageStorage.DeleteAsync(existingImagePublicId, cancellationToken);
+        }
         return ServiceResult.Ok();
     }
 
@@ -314,24 +317,25 @@ public sealed class EventService : IEventService
             return ServiceResult<EventDetailsDto>.BadRequest(string.Join(" ", validationErrors));
         }
 
-        var previousImageUrl = existingEvent.ImageUrl;
-        var savedImageUrl = await _eventImageStorage.SaveAsync(upload, cancellationToken);
+        string? previousImagePublicId = existingEvent.ImagePublicId;
+        EventImageUploadResult uploadResult = await _eventImageStorage.SaveAsync(upload, cancellationToken);
 
         try
         {
-            existingEvent.ImageUrl = savedImageUrl;
+            existingEvent.ImageUrl = uploadResult.ImageUrl;
+            existingEvent.ImagePublicId = uploadResult.PublicId;
             _eventRepository.Update(existingEvent);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch
         {
-            await _eventImageStorage.DeleteAsync(savedImageUrl, CancellationToken.None);
+            await _eventImageStorage.DeleteAsync(uploadResult.PublicId, CancellationToken.None);
             throw;
         }
 
-        if (!string.IsNullOrWhiteSpace(previousImageUrl))
+        if (!string.IsNullOrWhiteSpace(previousImagePublicId))
         {
-            await _eventImageStorage.DeleteAsync(previousImageUrl, cancellationToken);
+            await _eventImageStorage.DeleteAsync(previousImagePublicId, cancellationToken);
         }
 
         return await GetByIdAsync(id, cancellationToken);
@@ -359,13 +363,19 @@ public sealed class EventService : IEventService
                 string.Format(EventConstants.Errors.CannotRemoveImageWithStatusFormat, existingEvent.Status));
         }
 
-        var previousImageUrl = existingEvent.ImageUrl;
-        if (!string.IsNullOrWhiteSpace(previousImageUrl))
+        string? previousImageUrl = existingEvent.ImageUrl;
+        string? previousImagePublicId = existingEvent.ImagePublicId;
+        if (!string.IsNullOrWhiteSpace(previousImageUrl) || !string.IsNullOrWhiteSpace(previousImagePublicId))
         {
             existingEvent.ImageUrl = null;
+            existingEvent.ImagePublicId = null;
             _eventRepository.Update(existingEvent);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-            await _eventImageStorage.DeleteAsync(previousImageUrl, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(previousImagePublicId))
+            {
+                await _eventImageStorage.DeleteAsync(previousImagePublicId, cancellationToken);
+            }
         }
 
         return await GetByIdAsync(id, cancellationToken);

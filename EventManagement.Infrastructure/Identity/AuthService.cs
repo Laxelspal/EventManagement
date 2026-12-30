@@ -11,10 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EventManagement.Infrastructure.Identity;
 
-/// <summary>
-/// Registration and login backed by ASP.NET Core Identity (password hashing + lockout).
-/// The domain <see cref="User"/> is the single source of truth for role and active status.
-/// </summary>
+// Registration and login backed by ASP.NET Core Identity; domain User is the source of truth for role and active status.
 public sealed class AuthService : IAuthService
 {
     private readonly AppDbContext _dbContext;

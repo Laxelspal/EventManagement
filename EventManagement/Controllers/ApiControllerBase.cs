@@ -1,22 +1,23 @@
 using EventManagement.Application.Common;
-using EventManagement.Application.DTOs.Common;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EventManagement.Controllers;
 
 public abstract class ApiControllerBase : ControllerBase
 {
-    protected ActionResult<ApiResponse<T>> FromResult<T>(ServiceResult<T> result)
+    protected ActionResult<T> FromResult<T>(ServiceResult<T> result)
     {
         if (result.IsSuccess)
         {
-            return StatusCode(result.StatusCode, ApiResponse<T>.Ok(result.Data));
+            return StatusCode(result.StatusCode, result.Data);
         }
 
-        return StatusCode(result.StatusCode, ApiResponse<T>.Fail(result.Error ?? "Request failed."));
+        return Problem(
+            detail: result.Error ?? "Request failed.",
+            statusCode: result.StatusCode);
     }
 
-    protected ActionResult<ApiResponse<T>> FromCreatedResult<T>(
+    protected ActionResult<T> FromCreatedResult<T>(
         ServiceResult<T> result,
         string actionName,
         Func<T, object?> routeValuesFactory)
@@ -26,19 +27,23 @@ public abstract class ApiControllerBase : ControllerBase
             return CreatedAtAction(
                 actionName,
                 routeValuesFactory(result.Data!),
-                ApiResponse<T>.Ok(result.Data));
+                result.Data);
         }
 
-        return StatusCode(result.StatusCode, ApiResponse<T>.Fail(result.Error ?? "Request failed."));
+        return Problem(
+            detail: result.Error ?? "Request failed.",
+            statusCode: result.StatusCode);
     }
 
-    protected ActionResult<ApiResponse<object>> FromResult(ServiceResult result)
+    protected IActionResult FromResult(ServiceResult result)
     {
         if (result.IsSuccess)
         {
-            return StatusCode(result.StatusCode, ApiResponse<object>.Ok(null));
+            return StatusCode(result.StatusCode);
         }
 
-        return StatusCode(result.StatusCode, ApiResponse<object>.Fail(result.Error ?? "Request failed."));
+        return Problem(
+            detail: result.Error ?? "Request failed.",
+            statusCode: result.StatusCode);
     }
 }

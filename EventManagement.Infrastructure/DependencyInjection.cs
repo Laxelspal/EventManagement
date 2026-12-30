@@ -1,5 +1,8 @@
+using CloudinaryDotNet;
 using EventManagement.Application.Abstractions;
 using EventManagement.Infrastructure.Identity;
+using EventManagement.Infrastructure.Options;
+using EventManagement.Infrastructure.Storage;
 using EventManagement.Infrastructure.Persistence;
 using EventManagement.Infrastructure.Persistence.Interceptors;
 using EventManagement.Infrastructure.Persistence.Repositories;
@@ -8,6 +11,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EventManagement.Infrastructure;
 
@@ -61,6 +65,26 @@ public static class DependencyInjection
         services.AddScoped<IIdentityUserProvisioner, IdentityUserProvisioner>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<DevDataSeeder>();
+
+        services.AddOptions<CloudinaryOptions>()
+            .Bind(configuration.GetSection(CloudinaryConstants.SectionName))
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.CloudName)
+                    && !string.IsNullOrWhiteSpace(options.ApiKey)
+                    && !string.IsNullOrWhiteSpace(options.ApiSecret),
+                CloudinaryConstants.Errors.IncompleteConfiguration);
+
+        services.AddSingleton(sp =>
+        {
+            CloudinaryOptions options = sp.GetRequiredService<IOptions<CloudinaryOptions>>().Value;
+            Account account = new(options.CloudName, options.ApiKey, options.ApiSecret);
+            return new Cloudinary(account)
+            {
+                Api = { Secure = true }
+            };
+        });
+
+        services.AddSingleton<IEventImageStorage, CloudinaryEventImageStorage>();
 
         return services;
     }

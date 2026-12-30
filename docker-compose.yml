@@ -29,6 +29,10 @@ services :
        - ASPNETCORE_ENVIRONMENT=Development
        - JWT__Secret=mklsdkl12334
        - SEED__DEFAULTPASSWORD=Laxmi@2004
+       - Cloudinary__CloudName=${CLOUDINARY_CLOUD_NAME}
+       - Cloudinary__ApiKey=${CLOUDINARY_API_KEY}
+       - Cloudinary__ApiSecret=${CLOUDINARY_API_SECRET}
+       - Cloudinary__Folder=event-management/events
 
 networks:
    event-management-network:
