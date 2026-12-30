@@ -11,7 +11,7 @@ namespace EventManagement.Controllers;
 public sealed class AuthController(IAuthService authService) : ApiControllerBase
 {
 
-    /// <summary>Self-registration. Always creates an Attendee account and returns an access token.</summary>
+    // Self-registration. Always creates an Attendee account and returns an access token.
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Register(
@@ -22,7 +22,7 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         return FromCreatedResult(result, nameof(Me), _ => null);
     }
 
-    /// <summary>Exchanges email and password for an access token.</summary>
+    // Exchanges email and password for an access token.
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<ActionResult<AuthResponse>> Login(
@@ -33,7 +33,7 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
         return FromResult(result);
     }
 
-    /// <summary>Returns the profile of the authenticated user.</summary>
+    // Returns the profile of the authenticated user.
     [HttpGet("me")]
     [Authorize]
     public async Task<ActionResult<UserSummaryDto>> Me(CancellationToken cancellationToken = default)
