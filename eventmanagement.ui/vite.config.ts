@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 // https://vitejs.dev/config/
 export default defineConfig({
     plugins: [plugin(), tailwindcss()],
-    base: '/EventManagement/'
+    base: '/EventManagement/',
     server: {
         port: 62967,
     }
