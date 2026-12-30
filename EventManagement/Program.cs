@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -217,18 +216,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
-var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
-    ? Path.Combine(app.Environment.ContentRootPath, AppConstants.WebRootFolder)
-    : app.Environment.WebRootPath;
-Directory.CreateDirectory(Path.Combine(webRootPath, AppConstants.UploadsFolder, AppConstants.EventsFolder));
-if (string.IsNullOrWhiteSpace(app.Environment.WebRootPath))
-{
-    app.Environment.WebRootPath = webRootPath;
-    app.Environment.WebRootFileProvider = new PhysicalFileProvider(webRootPath);
-}
-
-app.UseStaticFiles();
 
 app.UseCors(CorsOptions.PolicyName);
 
