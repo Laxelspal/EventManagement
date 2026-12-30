@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -8,7 +7,8 @@ namespace EventManagement.Middleware;
 
 public sealed class GlobalExceptionMiddleware(
     RequestDelegate next,
-    ILogger<GlobalExceptionMiddleware> logger)
+    ILogger<GlobalExceptionMiddleware> logger,
+    IProblemDetailsService problemDetailsService)
 {
 
     public async Task InvokeAsync(HttpContext context)
@@ -68,15 +68,16 @@ public sealed class GlobalExceptionMiddleware(
 
         context.Response.Clear();
         context.Response.StatusCode = statusCode;
-        context.Response.ContentType = "application/problem+json";
-        await context.Response.WriteAsJsonAsync(
-            new ProblemDetails
+        await problemDetailsService.WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = context,
+            Exception = exception,
+            ProblemDetails = new ProblemDetails
             {
                 Status = statusCode,
-                Title = ReasonPhrases.GetReasonPhrase(statusCode),
                 Detail = errorMessage
-            },
-            context.RequestAborted);
+            }
+        });
     }
 
     private static (int StatusCode, string ErrorMessage, bool LogAsError) MapException(Exception exception)
