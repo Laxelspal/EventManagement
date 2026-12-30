@@ -1,6 +1,5 @@
 using EventManagement.Application.Abstractions;
 using EventManagement.Application.DTOs.Auth;
-using EventManagement.Application.DTOs.Common;
 using EventManagement.Application.DTOs.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,7 +14,7 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
     /// <summary>Self-registration. Always creates an Attendee account and returns an access token.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
-    public async Task<ActionResult<ApiResponse<AuthResponse>>> Register(
+    public async Task<ActionResult<AuthResponse>> Register(
         [FromBody] RegisterRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -26,7 +25,7 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
     /// <summary>Exchanges email and password for an access token.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
-    public async Task<ActionResult<ApiResponse<AuthResponse>>> Login(
+    public async Task<ActionResult<AuthResponse>> Login(
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -37,6 +36,6 @@ public sealed class AuthController(IAuthService authService) : ApiControllerBase
     /// <summary>Returns the profile of the authenticated user.</summary>
     [HttpGet("me")]
     [Authorize]
-    public async Task<ActionResult<ApiResponse<UserSummaryDto>>> Me(CancellationToken cancellationToken = default)
+    public async Task<ActionResult<UserSummaryDto>> Me(CancellationToken cancellationToken = default)
         => FromResult(await authService.GetCurrentUserAsync(cancellationToken));
 }

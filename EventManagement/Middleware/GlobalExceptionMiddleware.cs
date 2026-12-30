@@ -1,4 +1,5 @@
-using EventManagement.Application.DTOs.Common;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
@@ -67,8 +68,14 @@ public sealed class GlobalExceptionMiddleware(
 
         context.Response.Clear();
         context.Response.StatusCode = statusCode;
+        context.Response.ContentType = "application/problem+json";
         await context.Response.WriteAsJsonAsync(
-            ApiResponse<object>.Fail(errorMessage),
+            new ProblemDetails
+            {
+                Status = statusCode,
+                Title = ReasonPhrases.GetReasonPhrase(statusCode),
+                Detail = errorMessage
+            },
             context.RequestAborted);
     }
 

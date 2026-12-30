@@ -15,21 +15,21 @@ public sealed class EventsController(IEventService eventService) : ApiController
 
     [HttpGet]
     [AllowAnonymous]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<EventListItemDto>>>> Search(
+    public async Task<ActionResult<PagedResultDto<EventListItemDto>>> Search(
         [FromQuery] EventQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await eventService.SearchAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> GetById(
+    public async Task<ActionResult<EventDetailsDto>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await eventService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Create(
+    public async Task<ActionResult<EventDetailsDto>> Create(
         [FromBody] CreateEventRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -39,7 +39,7 @@ public sealed class EventsController(IEventService eventService) : ApiController
 
     [HttpPut("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> Update(
+    public async Task<ActionResult<EventDetailsDto>> Update(
         Guid id,
         [FromBody] UpdateEventRequest request,
         CancellationToken cancellationToken = default)
@@ -47,7 +47,7 @@ public sealed class EventsController(IEventService eventService) : ApiController
 
     [HttpPatch("{id:guid}/status")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> UpdateStatus(
+    public async Task<ActionResult<EventDetailsDto>> UpdateStatus(
         Guid id,
         [FromBody] UpdateEventStatusRequest request,
         CancellationToken cancellationToken = default)
@@ -55,7 +55,7 @@ public sealed class EventsController(IEventService eventService) : ApiController
 
     [HttpPatch("{id:guid}/cancel")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<object>>> Cancel(
+    public async Task<IActionResult> Cancel(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await eventService.CancelAsync(id, cancellationToken));
@@ -63,14 +63,16 @@ public sealed class EventsController(IEventService eventService) : ApiController
     [HttpPost("{id:guid}/image")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
     [RequestSizeLimit(6 * 1024 * 1024)]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> UploadImage(
+    public async Task<ActionResult<EventDetailsDto>> UploadImage(
         Guid id,
         IFormFile? file,
         CancellationToken cancellationToken = default)
     {
         if (file is null || file.Length == 0)
         {
-            return BadRequest(ApiResponse<EventDetailsDto>.Fail("An image file is required."));
+            return Problem(
+                detail: "An image file is required.",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         await using var stream = file.OpenReadStream();
@@ -80,14 +82,14 @@ public sealed class EventsController(IEventService eventService) : ApiController
 
     [HttpDelete("{id:guid}/image")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<EventDetailsDto>>> DeleteImage(
+    public async Task<ActionResult<EventDetailsDto>> DeleteImage(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await eventService.DeleteImageAsync(id, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<object>>> Delete(
+    public async Task<IActionResult> Delete(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await eventService.DeleteAsync(id, cancellationToken));

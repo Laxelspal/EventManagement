@@ -1,7 +1,6 @@
 using EventManagement;
 using EventManagement.Application;
 using EventManagement.Application.Abstractions;
-using EventManagement.Application.DTOs.Common;
 using EventManagement.Authorization;
 using EventManagement.Domain.Enums;
 using EventManagement.Infrastructure;
@@ -11,6 +10,7 @@ using EventManagement.Options;
 using EventManagement.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
@@ -162,7 +162,17 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
             errorMessage = AppConstants.DefaultValidationErrorSummary;
         }
 
-        return new BadRequestObjectResult(ApiResponse<object>.Fail(errorMessage));
+        var problemDetails = new ValidationProblemDetails(context.ModelState)
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = ReasonPhrases.GetReasonPhrase(StatusCodes.Status400BadRequest),
+            Detail = errorMessage
+        };
+
+        return new BadRequestObjectResult(problemDetails)
+        {
+            ContentTypes = { "application/problem+json" }
+        };
     };
 });
 
@@ -237,8 +247,13 @@ static Task WriteErrorResponseAsync(HttpContext httpContext, int statusCode, str
     }
 
     httpContext.Response.StatusCode = statusCode;
-    return httpContext.Response.WriteAsJsonAsync(ApiResponse<object>.Fail(error));
-
+    httpContext.Response.ContentType = "application/problem+json";
+    return httpContext.Response.WriteAsJsonAsync(new ProblemDetails
+    {
+        Status = statusCode,
+        Title = ReasonPhrases.GetReasonPhrase(statusCode),
+        Detail = error
+    });
 }
 
 public partial class Program { }
