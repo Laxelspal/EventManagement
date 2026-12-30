@@ -26,14 +26,14 @@ jobs:
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path : eventManagement.ui/package-lock.json
+          cache-dependency-path : eventmanagement.ui/package-lock.json
 
       - name: Install Dependencies
-        working-directory: eventManagement.ui
+        working-directory: eventmanagement.ui
         run: npm ci
 
       - name: Build Application
-        working-directory: eventManagement.ui
+        working-directory: eventmanagement.ui
         run: npm run build
 
       - name: Setup Pages
@@ -42,7 +42,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: eventManagement.ui/dist
+          path: eventmanagement.ui/dist
 
   deploy:
     if: github.event_name != 'pull_request'
