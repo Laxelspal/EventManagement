@@ -31,9 +31,9 @@ jobs :
         context : .
         file : ./EventManagement/Dockerfile
         push : true
-        tags : |
-          ghcr.io/${{github.repository_owner}}/eventmangement-api:latest 
-          ghcr.io/${{github.repository_owner}}/eventmanagement-api:{{github.sha}}
+       tags: |
+        ghcr.io/${{ github.repository_owner }}/eventmanagement-api:latest
+        ghcr.io/${{ github.repository_owner }}/eventmanagement-api:${{ github.sha }}
 
 
 
