@@ -34,7 +34,7 @@ jobs:
 
       - name: Build Application
         working-directory: eventmanagement.ui
-        run: npm run build
+        run: npm run build -- --base=/${{ github.event.repository.name }}/ && cp dist/index.html dist/404.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
