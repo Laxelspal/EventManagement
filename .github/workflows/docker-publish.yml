@@ -1,0 +1,54 @@
+name : publish the image on the repositoy hub
+on :
+  workflow_dispatch:
+
+permissions: 
+ contents: read
+ packages: write
+
+env :
+  REGISTRY : ghcr.io
+  IMAGE_NAME : eventmanagement-api
+
+jobs :
+  upload-docker-image :
+   runs-on: ubuntu-latest
+   
+   steps :
+    - name : Github checkout
+      uses : actions/checkout@v4
+
+    - name : Login on ghcr
+      uses : docker/login-action@v3
+      with :
+       registory : $"{{env.REGISTRY}}"
+       username : $"{{github.actor}}"
+       password : $"{{secrets.GITHUB_TOKEN}}"
+
+    - name : Build and push the docker image 
+      uses : actions/build-push-action@v6
+      with:
+        context : .
+        file : ./EventManagement/Dockerfile
+        push : true
+        tags : |
+          ghcr.io/${{github.repository_owner}}/eventmangement-api:latest 
+          ghcr.io/${{github.repository_owner}}/eventmanagement-api:{{github.sha}}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      
+       
+       
+    
