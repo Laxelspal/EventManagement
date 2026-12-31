@@ -8,10 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace EventManagement.Infrastructure.Persistence.Seed;
 
-/// <summary>
-/// Development-only seeding of one account per role. Idempotent: existing emails are skipped.
-/// The password is read from configuration (User Secrets key "Seed:DefaultPassword"), never hardcoded.
-/// </summary>
+// Development-only idempotent seeder for one account per role using the Seed:DefaultPassword config.
 public sealed class DevDataSeeder
 {
     private static readonly (string Email, string FullName, UserRole Role)[] Accounts =

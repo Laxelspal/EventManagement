@@ -1,6 +1,5 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios'
 import { env } from '../../config/env'
-import type { ApiResponse } from '../../types/api.types'
 import { tokenStorage } from './tokenStorage'
 
 export class ApiError extends Error {
@@ -24,6 +23,27 @@ export class ApiError extends Error {
   }
 }
 
+type ProblemDetailsPayload = {
+  error?: string | null
+  detail?: string | null
+  title?: string | null
+  errors?: Record<string, string[]>
+}
+
+function extractErrorMessage(payload: ProblemDetailsPayload | undefined): string | null {
+  if (!payload || typeof payload !== 'object') return null
+
+  const validationError = payload.errors
+    ? Object.values(payload.errors).flat().find((m) => typeof m === 'string' && m.trim().length > 0)
+    : undefined
+
+  const message = [payload.detail, payload.error, validationError, payload.title].find(
+    (m): m is string => typeof m === 'string' && m.trim().length > 0,
+  )
+
+  return message?.trim() ?? null
+}
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error
 
@@ -33,10 +53,12 @@ export function toApiError(error: unknown): ApiError {
 
   if (axios.isAxiosError(error)) {
     const statusCode = error.response?.status ?? null
-    const payload = error.response?.data as Partial<ApiResponse<unknown>> | undefined
+    const message = extractErrorMessage(
+      error.response?.data as ProblemDetailsPayload | undefined,
+    )
 
-    if (typeof payload?.error === 'string' && payload.error.trim().length > 0) {
-      return new ApiError(payload.error, { statusCode })
+    if (message) {
+      return new ApiError(message, { statusCode })
     }
 
     if (!error.response) {
@@ -92,15 +114,8 @@ function cleanParams(params?: object): Record<string, unknown> | undefined {
   return cleaned
 }
 
-function unwrap<T>(response: AxiosResponse<ApiResponse<T>>): T {
-  const envelope = response.data
-  if (!envelope || typeof envelope.success !== 'boolean') {
-    throw new ApiError('Invalid API response format.', { statusCode: response.status })
-  }
-  if (!envelope.success) {
-    throw new ApiError(envelope.error ?? 'Request failed.', { statusCode: response.status })
-  }
-  return envelope.data as T
+function unwrap<T>(response: AxiosResponse<T>): T {
+  return response.status === 204 || response.data === '' ? (null as T) : response.data
 }
 
 export async function httpGet<T>(
@@ -108,7 +123,7 @@ export async function httpGet<T>(
   params?: object,
   config?: AxiosRequestConfig,
 ): Promise<T> {
-  const res = await apiClient.get<ApiResponse<T>>(url, {
+  const res = await apiClient.get<T>(url, {
     ...config,
     params: cleanParams(params),
   })
@@ -120,7 +135,7 @@ export async function httpPost<TResponse, TBody = unknown>(
   body?: TBody,
   config?: AxiosRequestConfig,
 ): Promise<TResponse> {
-  const res = await apiClient.post<ApiResponse<TResponse>>(url, body, config)
+  const res = await apiClient.post<TResponse>(url, body, config)
   return unwrap(res)
 }
 
@@ -129,7 +144,7 @@ export async function httpPut<TResponse, TBody = unknown>(
   body?: TBody,
   config?: AxiosRequestConfig,
 ): Promise<TResponse> {
-  const res = await apiClient.put<ApiResponse<TResponse>>(url, body, config)
+  const res = await apiClient.put<TResponse>(url, body, config)
   return unwrap(res)
 }
 
@@ -138,7 +153,7 @@ export async function httpPatch<TResponse = null, TBody = unknown>(
   body?: TBody,
   config?: AxiosRequestConfig,
 ): Promise<TResponse> {
-  const res = await apiClient.patch<ApiResponse<TResponse>>(url, body, config)
+  const res = await apiClient.patch<TResponse>(url, body, config)
   return unwrap(res)
 }
 
@@ -146,6 +161,6 @@ export async function httpDelete<TResponse = null>(
   url: string,
   config?: AxiosRequestConfig,
 ): Promise<TResponse> {
-  const res = await apiClient.delete<ApiResponse<TResponse>>(url, config)
+  const res = await apiClient.delete<TResponse>(url, config)
   return unwrap(res)
 }

@@ -15,20 +15,20 @@ public sealed class UsersController(IUserService userService) : ApiControllerBas
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<UserSummaryDto>>>> Search(
+    public async Task<ActionResult<PagedResultDto<UserSummaryDto>>> Search(
         [FromQuery] UserQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await userService.SearchAsync(query, cancellationToken));
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ApiResponse<UserDetailsDto>>> GetById(
+    public async Task<ActionResult<UserDetailsDto>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await userService.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
-    public async Task<ActionResult<ApiResponse<UserDetailsDto>>> Create(
+    public async Task<ActionResult<UserDetailsDto>> Create(
         [FromBody] CreateUserRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -37,7 +37,7 @@ public sealed class UsersController(IUserService userService) : ApiControllerBas
     }
 
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<ApiResponse<UserDetailsDto>>> UpdateProfile(
+    public async Task<ActionResult<UserDetailsDto>> UpdateProfile(
         Guid id,
         [FromBody] UpdateUserProfileRequest request,
         CancellationToken cancellationToken = default)
@@ -45,7 +45,7 @@ public sealed class UsersController(IUserService userService) : ApiControllerBas
 
     [HttpPatch("{id:guid}/status")]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
-    public async Task<ActionResult<ApiResponse<UserDetailsDto>>> UpdateStatus(
+    public async Task<ActionResult<UserDetailsDto>> UpdateStatus(
         Guid id,
         [FromBody] UpdateUserStatusRequest request,
         CancellationToken cancellationToken = default)

@@ -2,9 +2,7 @@ using EventManagement.Domain.Enums;
 
 namespace EventManagement.Application.DTOs.Users;
 
-/// <summary>
-/// Public user shape. Never contains password hashes, security stamps or other credential data.
-/// </summary>
+// Public user shape without password hashes, security stamps, or credential data.
 public sealed class UserSummaryDto
 {
     public Guid Id { get; init; }

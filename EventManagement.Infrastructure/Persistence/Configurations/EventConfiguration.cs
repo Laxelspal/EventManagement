@@ -49,6 +49,9 @@ public class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(e => e.ImageUrl)
             .HasMaxLength(500);
 
+        builder.Property(e => e.ImagePublicId)
+            .HasMaxLength(255);
+
         builder.Property(e => e.TicketPrice)
             .HasPrecision(18, 2);
 

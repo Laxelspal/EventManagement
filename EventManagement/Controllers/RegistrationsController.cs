@@ -14,27 +14,27 @@ public sealed class RegistrationsController(IRegistrationService registrationSer
 {
 
     [HttpPost]
-    public async Task<ActionResult<ApiResponse<RegistrationDto>>> Create(
+    public async Task<ActionResult<RegistrationDto>> Create(
         [FromBody] CreateRegistrationRequest request,
         CancellationToken cancellationToken = default)
         => FromResult(await registrationService.CreateAsync(request, cancellationToken));
 
     [HttpGet("my")]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<RegistrationDto>>>> GetMyRegistrations(
+    public async Task<ActionResult<PagedResultDto<RegistrationDto>>> GetMyRegistrations(
         [FromQuery] RegistrationQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await registrationService.GetMyRegistrationsAsync(query, cancellationToken));
 
     [HttpGet("/api/events/{id:guid}/registrations")]
     [Authorize(Policy = AuthorizationPolicies.RequireEventManager)]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<RegistrationDto>>>> GetEventRegistrations(
+    public async Task<ActionResult<PagedResultDto<RegistrationDto>>> GetEventRegistrations(
         Guid id,
         [FromQuery] RegistrationQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await registrationService.GetEventRegistrationsAsync(id, query, cancellationToken));
 
     [HttpPatch("{id:guid}/cancel")]
-    public async Task<ActionResult<ApiResponse<RegistrationDto>>> Cancel(
+    public async Task<ActionResult<RegistrationDto>> Cancel(
         Guid id,
         [FromBody] CancelRegistrationRequest? request = null,
         CancellationToken cancellationToken = default)

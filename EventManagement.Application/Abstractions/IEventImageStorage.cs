@@ -6,8 +6,12 @@ public sealed record EventImageUpload(
     string ContentType,
     long Length);
 
+public sealed record EventImageUploadResult(
+    string ImageUrl,
+    string? PublicId);
+
 public interface IEventImageStorage
 {
-    Task<string> SaveAsync(EventImageUpload upload, CancellationToken cancellationToken = default);
-    Task DeleteAsync(string? imageUrl, CancellationToken cancellationToken = default);
+    Task<EventImageUploadResult> SaveAsync(EventImageUpload upload, CancellationToken cancellationToken = default);
+    Task DeleteAsync(string? imagePublicId, CancellationToken cancellationToken = default);
 }

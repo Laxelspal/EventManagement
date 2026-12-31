@@ -14,7 +14,7 @@ public sealed class PaymentsController(IPaymentService paymentService) : ApiCont
 {
 
     [HttpPost("simulate")]
-    public async Task<ActionResult<ApiResponse<PaymentDto>>> Simulate(
+    public async Task<ActionResult<PaymentDto>> Simulate(
         [FromBody] SimulatePaymentRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -28,26 +28,26 @@ public sealed class PaymentsController(IPaymentService paymentService) : ApiCont
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ApiResponse<PaymentDto>>> GetById(
+    public async Task<ActionResult<PaymentDto>> GetById(
         Guid id,
         CancellationToken cancellationToken = default)
         => FromResult(await paymentService.GetByIdAsync(id, cancellationToken));
 
     [HttpGet("registrations/{registrationId:guid}")]
-    public async Task<ActionResult<ApiResponse<IReadOnlyList<PaymentDto>>>> GetByRegistrationId(
+    public async Task<ActionResult<IReadOnlyList<PaymentDto>>> GetByRegistrationId(
         Guid registrationId,
         CancellationToken cancellationToken = default)
         => FromResult(await paymentService.GetByRegistrationIdAsync(registrationId, cancellationToken));
 
     [HttpGet("my")]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<PaymentDto>>>> GetMyPayments(
+    public async Task<ActionResult<PagedResultDto<PaymentDto>>> GetMyPayments(
         [FromQuery] PaymentQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await paymentService.GetMyPaymentsAsync(query, cancellationToken));
 
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RequireAdmin)]
-    public async Task<ActionResult<ApiResponse<PagedResultDto<PaymentDto>>>> Search(
+    public async Task<ActionResult<PagedResultDto<PaymentDto>>> Search(
         [FromQuery] PaymentQueryParameters query,
         CancellationToken cancellationToken = default)
         => FromResult(await paymentService.SearchAsync(query, cancellationToken));
