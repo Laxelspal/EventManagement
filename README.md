@@ -11,6 +11,7 @@ Full-stack Event Management application built with **ASP.NET Core (.NET 10)** (C
 | **Frontend** | React 19, TypeScript 6, Vite 8, Tailwind CSS 4, React Router 7, Axios |
 | **Backend** | .NET 10 (`net10.0`), ASP.NET Core Web API, Clean Architecture |
 | **Data & Auth** | SQL Server, EF Core 10, ASP.NET Core Identity, JWT Bearer (HMAC-SHA256) |
+| **Media Storage** | Cloudinary (event image uploads & deletions) |
 | **Docs & Testing** | OpenAPI / Swagger UI, `openapi-typescript`, xUnit (SQLite), Vitest, ESLint |
 
 ---
@@ -18,7 +19,7 @@ Full-stack Event Management application built with **ASP.NET Core (.NET 10)** (C
 ## Features
 
 - **Auth & RBAC:** Self-registration (`Attendee`), JWT login with live active-user/role validation, account lockout, and role policies (`Admin`, `Organizer`, `Attendee`).
-- **Events:** Full lifecycle (`Draft`, `Published`, `Cancelled`, `Completed`), online & in-person venues, capacity, ticket pricing, registration windows, image upload/delete (up to 6 MB), and search/filtering.
+- **Events:** Full lifecycle (`Draft`, `Published`, `Cancelled`, `Completed`), online & in-person venues, capacity, ticket pricing, registration windows, Cloudinary-backed image upload/delete (up to 6 MB), and search/filtering.
 - **Categories:** Public active listing and Admin CRUD + deactivation (`/admin/categories`).
 - **Users & Profiles:** Admin user search, creation, and activation/deactivation (`/admin/users`); user self-profile editing (`/profile`).
 - **Registrations:** Ticket registration (`TicketCode`), capacity checks, free/paid statuses (`Pending`, `Confirmed`, `Cancelled`, `Waitlisted`), `/my-registrations`, and cancellation.
@@ -62,7 +63,8 @@ Full-stack Event Management application built with **ASP.NET Core (.NET 10)** (C
    ```
    Runs on `http://localhost:62967`.
 
-> **Dev Accounts:** In `Development`, `DevDataSeeder` seeds `admin@eventms.local`, `organizer@eventms.local`, and `attendee@eventms.local` using `Seed:DefaultPassword`.
+> **Default Admin Account:** `admin@eventms.local` / `DevPassword123!`  
+> *(In `Development`, `DevDataSeeder` also seeds `organizer@eventms.local` and `attendee@eventms.local` using `Seed:DefaultPassword`.)*
 
 ---
 
@@ -112,6 +114,7 @@ Never commit real secrets. Configure backend values via `dotnet user-secrets` or
 | `Jwt:Issuer`, `Jwt:Audience`, `Jwt:AccessTokenMinutes` | Backend | JWT issuer, audience, and expiry (default `60` min) |
 | `Jwt:SecretKey` | Backend | HMAC-SHA256 signing key (required, ≥ 32 bytes) |
 | `Cors:AllowedOrigins` | Backend | Allowed UI origins (e.g., `http://localhost:62967`) |
+| `Cloudinary:CloudName`, `ApiKey`, `ApiSecret`, `Folder` | Backend | Cloudinary credentials and folder for event image uploads |
 | `Seed:DefaultPassword` | Backend (Dev) | Password for auto-seeded development accounts |
 | `VITE_API_BASE_URL` | Frontend (`.env*`) | Backend API base URL (no trailing slash) |
 
